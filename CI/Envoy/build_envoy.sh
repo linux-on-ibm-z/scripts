@@ -26,14 +26,14 @@ ls
 
 CLANG_VERSION="22.1.8"
 BAZEL_VERSION="9.3.2"
-GO_VERSION="1.27.3"
-GO_S390X_SHA256="62e109a6280a073c9025e1b51ea298ec1d3575d3ce62238721311f5ff2c854e6"
+GO_VERSION="1.27.4"
+GO_S390X_SHA256="4e56b1b9f26c649c1f3dc61fd16443d0154bd0860e59a8032b4cb05ac42f283e"
 LLVM_HOME_DIR="${SOURCE_ROOT}/clang/LLVM-${CLANG_VERSION}-Linux"
 PATCH_URL="https://raw.githubusercontent.com/linux-on-ibm-z/scripts/master/CI/Envoy/patch"
 
 # Pinned bazel-registry commit that matches the dependency versions used below.
 # Do not update this commit independently of the dep versions — they must stay in sync.
-ENVOY_REGISTRY="https://raw.githubusercontent.com/envoyproxy/bazel-registry/417c07db4ecb93a16c52ef73a350482dec76c00c"
+ENVOY_REGISTRY="https://raw.githubusercontent.com/envoyproxy/bazel-registry/2297928e2ef992852586d0493ca441843ae3f1f6"
 
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-s390x
 export PATH=$JAVA_HOME/bin:$PATH
@@ -501,30 +501,30 @@ deps = [
     },
     {
         "name": "quiche",
-        "url": "https://github.com/google/quiche/archive/35cbd037cb2b739525d8ee853eeb8aac118c576a.tar.gz",
-        "integrity": "sha256-gONJ3tHwed33GEZ0pDB2h417JbPZUwml6MThcfzBU68=",
-        "strip": "quiche-35cbd037cb2b739525d8ee853eeb8aac118c576a",
+        "url": "https://github.com/google/quiche/archive/00f72ede07a4e6c58116a6411a9f21662c4e292e.tar.gz",
+        "integrity": "sha256-E24ZWdDETemJU5bTVTcXpsWSB2yIuVFRO8dTDCghl1I=",
+        "strip": "quiche-00f72ede07a4e6c58116a6411a9f21662c4e292e",
         "pstrip": 1,
         "patches": [
-            (ER, "modules/quiche/0.0.0-261105-35cbd03.envoy/patches/delete-bazel-files.patch",
+            (ER, "modules/quiche/0.0.0-261117-00f72ed.envoy/patches/delete-bazel-files.patch",
              bdir + "/external/delete-bazel-files.patch"),
-            (ER, "modules/quiche/0.0.0-261105-35cbd03.envoy/patches/balsa_frame_unused_variable.patch",
+            (ER, "modules/quiche/0.0.0-261117-00f72ed.envoy/patches/balsa_frame_unused_variable.patch",
              bdir + "/external/balsa_frame_unused_variable.patch"),
         ],
         "overlays": [
-            (ER + "/modules/quiche/0.0.0-261105-35cbd03.envoy/overlay/BUILD.bazel",
+            (ER + "/modules/quiche/0.0.0-261117-00f72ed.envoy/overlay/BUILD.bazel",
              bdir + "/external/quiche-overlay-BUILD.patch", "BUILD.bazel", None),
-            (ER + "/modules/quiche/0.0.0-261105-35cbd03.envoy/overlay/quiche_overlay.bzl",
+            (ER + "/modules/quiche/0.0.0-261117-00f72ed.envoy/overlay/quiche_overlay.bzl",
              bdir + "/external/quiche-overlay-quiche_overlay_bzl.patch", "quiche_overlay.bzl", None),
-            (ER + "/modules/quiche/0.0.0-261105-35cbd03.envoy/overlay/extensions.bzl",
+            (ER + "/modules/quiche/0.0.0-261117-00f72ed.envoy/overlay/extensions.bzl",
              bdir + "/external/quiche-overlay-extensions_bzl.patch", "extensions.bzl", None),
-            (ER + "/modules/quiche/0.0.0-261105-35cbd03.envoy/overlay/envoy_deps.bzl",
+            (ER + "/modules/quiche/0.0.0-261117-00f72ed.envoy/overlay/envoy_deps.bzl",
              bdir + "/external/quiche-overlay-envoy_deps_bzl.patch", "envoy_deps.bzl", None),
             # Replace upstream MODULE.bazel (missing @platforms dep and
             # extensions.bzl use_extension) with the registry overlay.
-            (ER + "/modules/quiche/0.0.0-261105-35cbd03.envoy/MODULE.bazel",
+            (ER + "/modules/quiche/0.0.0-261117-00f72ed.envoy/MODULE.bazel",
              bdir + "/external/quiche-overlay-MODULE.patch", "MODULE.bazel",
-             "https://raw.githubusercontent.com/google/quiche/35cbd037cb2b739525d8ee853eeb8aac118c576a/MODULE.bazel"),
+             "https://raw.githubusercontent.com/google/quiche/00f72ede07a4e6c58116a6411a9f21662c4e292e/MODULE.bazel"),
         ],
         "s390x": bdir + "/external/quiche-s390x.patch",
     },
