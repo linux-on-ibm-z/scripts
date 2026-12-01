@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- /tmp/dd-orig/datadog-agent-7.79.2/pkg/ebpf/c/bpf_telemetry.h	2026-06-02 06:57:39.000000000 -0700
 +++ /opt/s390x-builds/datadog-agent-7.79.2/pkg/ebpf/c/bpf_telemetry.h	2026-07-22 11:05:19.514254140 -0700
 @@ -33,12 +33,7 @@

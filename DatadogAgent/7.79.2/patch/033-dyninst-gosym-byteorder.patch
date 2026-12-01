@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 diff -ruN '--exclude=testdata' /tmp/dd-orig/datadog-agent-7.79.2/pkg/dyninst/gosym/symtab_benchmark_test.go /opt/s390x-builds/datadog-agent-7.79.2/pkg/dyninst/gosym/symtab_benchmark_test.go
 --- /tmp/dd-orig/datadog-agent-7.79.2/pkg/dyninst/gosym/symtab_benchmark_test.go	2026-06-02 06:57:39.000000000 -0700
 +++ /opt/s390x-builds/datadog-agent-7.79.2/pkg/dyninst/gosym/symtab_benchmark_test.go	2026-07-23 14:02:44.523394569 -0700

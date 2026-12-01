@@ -1,5 +1,5 @@
 #!/bin/bash
-# this file has been modified with the assistance of AI Tool [claude 4.6]
+# this file has been modified with the assistance of AI Tools
 # Apply all s390x patches to a clean datadog-agent 7.79.2 tree.
 #
 # Usage: apply-patch.sh <patch-url>

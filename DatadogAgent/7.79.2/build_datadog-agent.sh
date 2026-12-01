@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # © Copyright IBM Corporation 2026
-# this file has been modified with the assistance of AI Tool [claude 4.6]
+# this file has been modified with the assistance of AI Tools
 # LICENSE: Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 #
 # Instructions:

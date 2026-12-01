@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/dyninst/decode/template_test.go
 +++ b/pkg/dyninst/decode/template_test.go
 @@ -29,7 +29,7 @@

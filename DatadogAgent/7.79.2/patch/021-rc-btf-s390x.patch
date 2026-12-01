@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/ebpf/rc_btf.go
 +++ b/pkg/ebpf/rc_btf.go
 @@ -28,6 +28,7 @@ import (

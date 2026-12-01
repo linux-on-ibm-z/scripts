@@ -1,5 +1,5 @@
 #!/bin/bash
-# this file has been modified with the assistance of AI Tool [claude 4.6]
+# this file has been modified with the assistance of AI Tools
 # One-shot driver: build the Datadog Agent 7.79.2 s390x container image
 # without omnibus (Option 1 of
 # docs/datadog-agent-s390x-container-image-gap-analysis.md).

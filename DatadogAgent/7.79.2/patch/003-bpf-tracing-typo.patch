@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/ebpf/c/bpf_tracing.h
 +++ b/pkg/ebpf/c/bpf_tracing.h
 @@ -137,7 +137,7 @@

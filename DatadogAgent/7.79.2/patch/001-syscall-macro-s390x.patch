@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/security/ebpf/c/include/constants/syscall_macro.h
 +++ b/pkg/security/ebpf/c/include/constants/syscall_macro.h
 @@ -51,6 +51,36 @@ SYSCALL_COMPAT_HOOKx(x, type, TYPE, name, __VA_ARGS__)

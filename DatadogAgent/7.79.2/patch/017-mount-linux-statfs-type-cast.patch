@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/security/utils/mount_linux.go
 +++ b/pkg/security/utils/mount_linux.go
 @@ -112,7 +112,7 @@ func GetFSTypeFromFilePath(path string) string {

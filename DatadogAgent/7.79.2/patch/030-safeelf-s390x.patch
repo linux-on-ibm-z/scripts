@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/util/safeelf/types.go
 +++ b/pkg/util/safeelf/types.go
 @@ -46,6 +46,7 @@

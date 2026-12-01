@@ -1,5 +1,5 @@
 #!/bin/bash
-# this file has been modified with the assistance of AI Tool [claude 4.6]
+# this file has been modified with the assistance of AI Tools
 # Transfer the s390x Agent image to a real IBM Z host and run the acceptance
 # suite there -- i.e. on real hardware, not under qemu emulation.
 #

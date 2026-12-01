@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/security/secl/model/syscalls_string_linux_s390x.go
 +++ b/pkg/security/secl/model/syscalls_string_linux_s390x.go
 @@ -280,8 +280,7 @@

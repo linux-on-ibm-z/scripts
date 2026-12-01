@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/network/ebpf/c/runtime/usm.c
 +++ b/pkg/network/ebpf/c/runtime/usm.c
 @@ -342,6 +342,14 @@

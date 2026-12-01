@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 diff --git a/pkg/dyninst/dyninsttest/util.go b/pkg/dyninst/dyninsttest/util.go
 index 17953976..da3bcc80 100644
 --- a/pkg/dyninst/dyninsttest/util.go

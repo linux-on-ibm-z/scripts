@@ -1,5 +1,5 @@
 #!/bin/bash
-# this file has been modified with the assistance of AI Tool [claude 4.6]
+# this file has been modified with the assistance of AI Tools
 # Cross-compile datadog-agent 7.79.2 binaries for s390x from an amd64 host.
 # Runs inside ubuntu:24.04 (amd64) so the s390x cross-glibc (2.39) matches the
 # ubuntu:24.04 s390x runtime image exactly.

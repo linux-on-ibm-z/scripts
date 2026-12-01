@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/dyninst/irgen/abi.go
 +++ b/pkg/dyninst/irgen/abi.go
 @@ -54,6 +54,29 @@

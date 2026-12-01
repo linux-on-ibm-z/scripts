@@ -1,5 +1,5 @@
 #!/bin/bash
-# this file has been modified with the assistance of AI Tool [claude 4.6]
+# this file has been modified with the assistance of AI Tools
 # Assemble an omnibus-shaped artifact tarball for s390x by hand.
 #
 # This replaces the omnibus pipeline (Option 1 of

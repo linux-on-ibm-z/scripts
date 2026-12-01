@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/dyninst/ebpf/event.c
 +++ b/pkg/dyninst/ebpf/event.c
 @@ -114,5 +114,10 @@

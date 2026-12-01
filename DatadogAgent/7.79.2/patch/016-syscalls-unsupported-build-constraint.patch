@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/security/secl/model/syscalls_unsupported.go
 +++ b/pkg/security/secl/model/syscalls_unsupported.go
 @@ -3,7 +3,7 @@

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# this file has been modified with the assistance of AI Tool [claude 4.6]
+# this file has been modified with the assistance of AI Tools
 """Standalone go test -json tally. Takes JSON log paths as argv (NOT stdin).
 """
 import sys, json, os, collections

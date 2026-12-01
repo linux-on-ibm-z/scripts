@@ -1,5 +1,5 @@
 #!/bin/bash
-# this file has been modified with the assistance of AI Tool [claude 4.6]
+# this file has been modified with the assistance of AI Tools
 # Acceptance suite for the s390x Agent image. Runs ON the target host.
 #
 # Kept as a standalone file rather than a heredoc inside test-on-z.sh: nesting

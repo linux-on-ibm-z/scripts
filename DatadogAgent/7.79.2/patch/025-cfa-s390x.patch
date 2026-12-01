@@ -1,4 +1,4 @@
-// this file has been modified with the assistance of AI Tool [claude 4.6]
+// this file has been modified with the assistance of AI Tools
 --- a/pkg/dyninst/ebpf/cfa.h
 +++ b/pkg/dyninst/ebpf/cfa.h
 @@ -175,7 +175,29 @@
