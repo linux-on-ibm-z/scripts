@@ -1,0 +1,29 @@
+--- a/driver/main.c
++++ b/driver/main.c
+@@ -1230,7 +1230,7 @@
+ 
+ 			pfn = vmalloc_to_pfn(vmalloc_area_ptr);
+ 
+-			pgprot_val(vma->vm_page_prot) = pgprot_val(PAGE_SHARED) | _PAGE_ENC;
++			vma->vm_page_prot = __pgprot(pgprot_val(PAGE_SHARED) | _PAGE_ENC);
+ 			ret = remap_pfn_range(vma, useraddr, pfn, PAGE_SIZE, vma->vm_page_prot);
+ 			if(ret < 0) {
+ 				pr_err("remap_pfn_range failed (1)\n");
+@@ -1268,7 +1268,7 @@
+ 			while(mlength > 0) {
+ 				pfn = vmalloc_to_pfn(vmalloc_area_ptr);
+ 
+-				pgprot_val(vma->vm_page_prot) = pgprot_val(PAGE_SHARED) | _PAGE_ENC;
++				vma->vm_page_prot = __pgprot(pgprot_val(PAGE_SHARED) | _PAGE_ENC);
+ 				ret = remap_pfn_range(vma, useraddr, pfn, PAGE_SIZE, vma->vm_page_prot);
+ 				if(ret < 0) {
+ 					pr_err("remap_pfn_range failed (1)\n");
+@@ -1291,7 +1291,7 @@
+ 			while(mlength > 0) {
+ 				pfn = vmalloc_to_pfn(vmalloc_area_ptr);
+ 
+-				pgprot_val(vma->vm_page_prot) = pgprot_val(PAGE_SHARED) | _PAGE_ENC;
++				vma->vm_page_prot = __pgprot(pgprot_val(PAGE_SHARED) | _PAGE_ENC);
+ 				ret = remap_pfn_range(vma, useraddr, pfn, PAGE_SIZE, vma->vm_page_prot);
+ 				if(ret < 0) {
+ 					pr_err("remap_pfn_range failed (1)\n");
