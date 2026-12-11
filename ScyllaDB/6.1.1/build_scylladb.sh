@@ -358,9 +358,10 @@ buildPython() {
   pip3 install --user --upgrade pip
   pip3 install --user pyparsing colorama pyyaml boto3 requests pytest traceback-with-variables \
   scylla-driver scylla-api-client aiohttp==3.9.5 tabulate boto3 pytest-asyncio \
-  geomet treelib allure-pytest unidiff humanfriendly redis
+  geomet treelib allure-pytest unidiff humanfriendly redis \
+  lz4 python-snappy
 
-  export PATH="$HOME/.local/bin:$PATH"
+  echo 'export PATH=$HOME/.local/bin:$PATH' >> ~/.bashrc
 }
 
 #==============================================================================
@@ -431,7 +432,7 @@ case "$DISTRO" in
    fi
 
   sudo yum install -y --allowerasing libatomic libatomic_ops-devel \
-   java-1.8.0-openjdk-devel mpfr-devel llvm-toolset-17.0.6 \
+   java-11-openjdk-devel mpfr-devel llvm-toolset-17.0.6 \
    lksctp-tools-devel xfsprogs-devel snappy-devel libyaml-devel \
   openssl-devel libevent-devel libtasn1-devel libmpcdec libidn2-devel numactl-devel \
   c-ares-devel gnutls-devel gnutls-c++ gnutls-dane perl-devel \
@@ -440,7 +441,13 @@ case "$DISTRO" in
   p11-kit-devel libunistring-devel libicu-devel readline-devel lua-devel patch systemd-devel \
   valgrind-devel cmake hwloc hwloc-devel cryptopp cryptopp-devel lz4 lz4-devel jsoncpp \
   jsoncpp-devel protobuf protobuf-devel rapidjson-devel stow yaml-cpp yaml-cpp-devel langpacks-en \
-  glibc-all-langpacks libdeflate libdeflate-devel file abseil-cpp-devel rapidxml-devel doxygen net-tools python3.12 python3.12-devel python3.12-pip gcc-toolset-12 gcc-toolset-12-libatomic-devel iproute |& tee -a "$LOG_FILE"
+  glibc-langpack-en glibc-all-langpacks libdeflate libdeflate-devel file abseil-cpp-devel rapidxml-devel doxygen net-tools python3.12 python3.12-devel python3.12-pip gcc-toolset-12 gcc-toolset-12-libatomic-devel iproute |& tee -a "$LOG_FILE"
+
+  export JAVA_HOME=/usr/lib/jvm/java-11-openjdk
+  export PATH=$JAVA_HOME/bin:$PATH
+
+  export LANG=en_US.utf8
+  export LC_ALL=en_US.utf8
 
   sudo alternatives --install /usr/bin/ld ld /opt/rh/gcc-toolset-12/root/usr/bin/ld.bfd 100
   sudo ln -s /opt/rh/gcc-toolset-12/root/usr/bin/ld.bfd ${PREFIX}/bin
@@ -462,13 +469,14 @@ case "$DISTRO" in
   pip3 install --user --upgrade pip
   pip3 install --user pyparsing colorama pyyaml boto3 requests pytest traceback-with-variables \
   scylla-driver scylla-api-client aiohttp==3.9.5 tabulate boto3 pytest-asyncio \
-  geomet treelib allure-pytest unidiff humanfriendly redis
+  geomet treelib allure-pytest unidiff humanfriendly redis \
+  lz4 python-snappy
 
-  export PATH="$HOME/.local/bin:$PATH"
+  echo 'export PATH=$HOME/.local/bin:$PATH' >> ~/.bashrc
 
   buildAntlr3 |& tee -a "$LOG_FILE"
   buildRagel |& tee -a "$LOG_FILE"
-  buildWabt |& tee -a "LOG_FILE"
+  buildWabt |& tee -a "$LOG_FILE"
   buildZstd |& tee -a "$LOG_FILE"
   buildGdb |& tee -a "$LOG_FILE"
 
@@ -480,7 +488,6 @@ case "$DISTRO" in
   fi
 
   export EXTRA_LDFLAGS="-B${PREFIX}/bin "
-
   configureAndInstall |& tee -a "$LOG_FILE"
   ;;
 
