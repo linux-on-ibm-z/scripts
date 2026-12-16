@@ -408,8 +408,14 @@ function installRust() {
   cd "$SOURCE_ROOT"
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh /dev/stdin -y
   export PATH="$HOME/.cargo/bin:$PATH"
-  cargo install cxxbridge-cmd --version $ver  
-  cargo install wasm-opt |& tee -a "$LOG_FILE"
+  local tc=/opt/rh/gcc-toolset-12/root/usr/bin
+  local cc_bin=gcc cxx_bin=g++
+  if [ -x "$tc/g++" ]; then
+    cc_bin="$tc/gcc"
+    cxx_bin="$tc/g++"
+  fi
+  CC="$cc_bin" CXX="$cxx_bin" cargo install cxxbridge-cmd --version $ver |& tee -a "$LOG_FILE"
+  CC="$cc_bin" CXX="$cxx_bin" cargo install wasm-opt |& tee -a "$LOG_FILE"
   rustup target add wasm32-wasip1 |& tee -a "$LOG_FILE"
 }
 
