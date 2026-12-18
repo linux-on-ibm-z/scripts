@@ -67,7 +67,9 @@ function prepareRepos()
 
 function cleanup()
 {
-        rm -rf ${CURDIR}/Python-${PYTHON_VERSION}.tgz ${CURDIR}/v1.7.1.tar.gz
+        rm -f "${CURDIR}/Python-${PYTHON_VERSION}.tgz"
+        rm -f "${CURDIR}/v1.9.0.tar.gz"
+        rm -f "${CURDIR}/zeromq-4.3.5.tar.gz"
         printf -- 'Cleaned up the artifacts\n'  >> "$LOG_FILE"
 }
 
@@ -120,7 +122,7 @@ function configureAndInstall()
         ./configure --prefix=/usr/local --exec-prefix=/usr/local --enable-loadable-sqlite-extensions
         make
         sudo make install
-        export PATH=/usr/local/bin/python3.10:$PATH
+        export PATH=/usr/local/bin:$PATH
         sudo mkdir -p /usr/bin
         sudo ln -sf "$(command -v python3)" /usr/bin/python3
         python3 -V
@@ -155,6 +157,8 @@ function configureAndInstall()
                 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
         fi
         export PATH="$HOME/.cargo/bin:$PATH"
+        rustup install 1.100.1
+        rustup default 1.100.1
 
         if [[ "$ID" == "rhel" && "$VERSION_ID" == 8.* ]]; then
                 sudo yum install -y openssl3 openssl3-devel
@@ -165,14 +169,15 @@ function configureAndInstall()
         fi
         #Install python packages
         python3 -m pip install setuptools wheel && python3 -m pip wheel cassandra-driver==3.28.0 websocket-client==0.40.0 --no-build-isolation
-        pip3 install pyzmq PyYAML cryptography==49.0.0 msgpack jinja2 psutil tornado python-dateutil genshi looseversion packaging distro
+        python3 -m pip install pyzmq PyYAML cryptography==49.0.0 msgpack jinja2 psutil tornado python-dateutil genshi looseversion packaging distro
 
         #Download Salt
         cd "${CURDIR}"
         printf -- 'Downloading Salt \n'
         git clone --depth 1 -b v${PACKAGE_VERSION} https://github.com/saltstack/salt.git
         cd salt
-        curl -sSL $PATCH_URL/salt.patch | git apply -
+        curl -sSL "${PATCH_URL}salt.patch" | git apply -
+        sed -i 's/mercurial==7.2.2/mercurial==7.2.6/' requirements/static/ci/py3.10/linux.lock
         sed -i '/^lxml==/c\lxml==5.2.1' requirements/static/ci/py3.10/linux.lock
         # Fix test_interrupt_on_long_running_job: earlier tests pollute the
         # SIGINT handler (Reactor/SignalHandlingProcess leak). The test's own
@@ -255,7 +260,10 @@ if 'Suse' not in t:
 #Verify installation
   export PATH=${HOME}/.local/bin:$PATH
   printf -- 'path for Salt : $PATH \n'
+  rustup default 1.100.1
   echo $PATH
+  rustc --version
+  cargo --version
   salt-master --version
 }
 
