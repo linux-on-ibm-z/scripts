@@ -1,0 +1,28 @@
+diff --git a/auditbeat/tests/system/test_file_integrity.py b/auditbeat/tests/system/test_file_integrity.py
+index 94f6ceb1..369d8597 100644
+--- a/auditbeat/tests/system/test_file_integrity.py
++++ b/auditbeat/tests/system/test_file_integrity.py
+@@ -227,6 +227,7 @@ class Test(BaseTest):
+     def test_non_recursive__fsnotify(self):
+         self._test_non_recursive("fsnotify")
+ 
++    @unittest.skipUnless(is_platform_supported(), "Requires Linux 3.10.0+ and arm64/amd64 arch")
+     @unittest.skipUnless(is_root(), "Requires root")
+     def test_non_recursive__ebpf(self):
+         self._test_non_recursive("ebpf")
+@@ -309,6 +310,7 @@ class Test(BaseTest):
+     def test_recursive__fsnotify(self):
+         self._test_recursive("fsnotify")
+ 
++    @unittest.skipUnless(is_platform_supported(), "Requires Linux 3.10.0+ and arm64/amd64 arch")
+     @unittest.skipUnless(is_root(), "Requires root")
+     def test_recursive__ebpf(self):
+         self._test_recursive("ebpf")
+@@ -381,6 +383,7 @@ class Test(BaseTest):
+         self._test_file_modified("fsnotify")
+ 
+     @unittest.skipIf(platform.system() != 'Linux', 'Non linux, skipping.')
++    @unittest.skipUnless(is_platform_supported(), "Requires Linux 3.10.0+ and arm64/amd64 arch")
+     @unittest.skipUnless(is_root(), "Requires root")
+     def test_file_modified__ebpf(self):
+         self._test_file_modified("ebpf")

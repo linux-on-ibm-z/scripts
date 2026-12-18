@@ -1,0 +1,27 @@
+diff --git a/heartbeat/hbtest/hbtestutil.go b/heartbeat/hbtest/hbtestutil.go
+index 75491637..b3d266e9 100644
+--- a/heartbeat/hbtest/hbtestutil.go
++++ b/heartbeat/hbtest/hbtestutil.go
+@@ -45,6 +45,8 @@ import (
+ 
+ 	"github.com/stretchr/testify/require"
+ 
++	"golang.org/x/sys/cpu"
++
+ 	"github.com/elastic/go-lookslike"
+ 	"github.com/elastic/go-lookslike/isdef"
+ 	"github.com/elastic/go-lookslike/validator"
+@@ -146,8 +148,11 @@ func TLSChecks(chainIndex, certIndex int, certificate *x509.Certificate) validat
+ 
+ 	// Generally, the exact cipher will match, but on windows 7 32bit this is not true!
+ 	// We don't actually care about the exact cipher matching, since we're not testing the TLS
+-	// implementation, we trust go there, just that most of the metadata is present
+-	if runtime.GOOS == "windows" && bits.UintSize == 32 {
++	// implementation, we trust go there, just that most of the metadata is present.
++	// Likewise on s390x without AES-GCM hardware support (CPACF), Go prefers
++	// ChaCha20-Poly1305 over AES-GCM.
++	if (runtime.GOOS == "windows" && bits.UintSize == 32) ||
++		(runtime.GOARCH == "s390x" && !cpu.S390X.HasAESGCM) {
+ 		_, _ = expected.Put("tls.cipher", isdef.IsString)
+ 	}
+ 
