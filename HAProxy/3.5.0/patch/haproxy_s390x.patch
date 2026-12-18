@@ -1,0 +1,132 @@
+diff --git a/include/haproxy/protobuf.h b/include/haproxy/protobuf.h
+index 327471042..8688388e8 100644
+--- a/include/haproxy/protobuf.h
++++ b/include/haproxy/protobuf.h
+@@ -85,7 +85,9 @@ static inline uint32_t pbuf_le32toh(uint32_t v)
+ /* Convert a little-endian ordered 64bit integer to the byte order of the host. */
+ static inline uint64_t pbuf_le64toh(uint64_t v)
+ {
+-	return (uint64_t)(pbuf_le32toh(v >> 32)) << 32 | pbuf_le32toh(v);
++	uint8_t *p = (uint8_t *)&v;
++	return ((uint64_t)p[0] | (uint64_t)p[1] << 8 | (uint64_t)p[2] << 16 | (uint64_t)p[3] << 24 |
++	        (uint64_t)p[4] << 32 | (uint64_t)p[5] << 40 | (uint64_t)p[6] << 48 | (uint64_t)p[7] << 56);
+ }
+ 
+ /*
+@@ -390,7 +392,13 @@ int protobuf_smp_store_64bit(struct sample *smp, int type,
+ 	case PBUF_T_64BIT_DOUBLE:
+ 		protobuf_adjust_smp_size(smp, pos);
+ 		smp->data.type = SMP_T_SINT;
+-		smp->data.u.sint = pbuf_le64toh(read_dbl(pos));
++		{
++			uint64_t bits = pbuf_le64toh(read_u64(pos));
++			double dbl;
++
++			memcpy(&dbl, &bits, sizeof(dbl));
++			smp->data.u.sint = (uint64_t)dbl;
++		}
+ 		smp->flags = SMP_F_VOL_TEST;
+ 		break;
+ 
+@@ -491,7 +499,13 @@ int protobuf_smp_store_32bit(struct sample *smp, int type,
+ 	case PBUF_T_32BIT_FLOAT:
+ 		protobuf_adjust_smp_size(smp, pos);
+ 		smp->data.type = SMP_T_SINT;
+-		smp->data.u.sint = pbuf_le32toh(read_flt(pos));
++		{
++			uint32_t bits = pbuf_le32toh(read_u32(pos));
++			float flt;
++
++			memcpy(&flt, &bits, sizeof(flt));
++			smp->data.u.sint = (uint32_t)flt;
++		}
+ 		smp->flags = SMP_F_VOL_TEST;
+ 		break;
+ 
+diff --git a/src/connection.c b/src/connection.c
+index e2ac22edd..b84909415 100644
+--- a/src/connection.c
++++ b/src/connection.c
+@@ -1752,7 +1752,7 @@ int conn_recv_netscaler_cip(struct connection *conn, int flag)
+ 	}
+ 	/* Standard CIP protocol */
+ 	else if (trash.area[8] == 0x00) {
+-		hdr_len = ntohs(read_u32((line+10)));
++		hdr_len = ntohs(read_u16((line+10)));
+ 		line += 12;
+ 	}
+ 	/* Unknown CIP protocol */
+diff --git a/src/dns.c b/src/dns.c
+index ddfe62392..7ef2c35ee 100644
+--- a/src/dns.c
++++ b/src/dns.c
+@@ -508,6 +508,7 @@ static void dns_session_io_handler(struct appctx *appctx)
+ 	struct dns_ring *ring = &ds->ring;
+ 	struct buffer *buf = &ring->buf;
+ 	uint64_t msg_len;
++	uint16_t rx_len;
+ 	int available_room;
+ 	size_t len, cnt, ofs;
+ 	int ret = 0;
+@@ -732,7 +733,7 @@ static void dns_session_io_handler(struct appctx *appctx)
+ 
+ 			if (!ds->rx_msg.len) {
+ 				/* retrieve message len */
+-				ret = applet_getblk(appctx, (char *)&msg_len, 2, 0);
++				ret = applet_getblk(appctx, (char *)&rx_len, 2, 0);
+ 				if (ret <= 0) {
+ 					if (ret == -1)
+ 						goto error;
+@@ -744,7 +745,7 @@ static void dns_session_io_handler(struct appctx *appctx)
+ 				applet_skip_input(appctx, 2);
+ 
+ 				/* store message len */
+-				ds->rx_msg.len = ntohs(msg_len);
++				ds->rx_msg.len = ntohs(rx_len);
+ 				if (!ds->rx_msg.len)
+ 					continue;
+ 			}
+diff --git a/src/jwe.c b/src/jwe.c
+index f5155a0c5..582ed6990 100644
+--- a/src/jwe.c
++++ b/src/jwe.c
+@@ -377,6 +377,7 @@ static int decrypt_cek_aeskw(struct buffer *cek, struct buffer *decrypted_cek, s
+ 	int iv_size = 0;
+ 	int retval = 0;
+ 	int length = 0;
++	int final_length = 0;
+ 
+ 	ctx = EVP_CIPHER_CTX_new();
+ 
+@@ -428,10 +429,10 @@ static int decrypt_cek_aeskw(struct buffer *cek, struct buffer *decrypted_cek, s
+ 			      (unsigned char*)b_orig(cek), b_data(cek)) <= 0)
+ 		goto end;
+ 
+-	if (EVP_DecryptFinal_ex(ctx, (unsigned char*)decrypted_cek->area + length, (int*)&decrypted_cek->data) <= 0)
++	if (EVP_DecryptFinal_ex(ctx, (unsigned char*)decrypted_cek->area + length, &final_length) <= 0)
+ 		goto end;
+ 
+-	decrypted_cek->data += length;
++	decrypted_cek->data = length + final_length;
+ 
+ 	retval = 1;
+ 
+@@ -461,6 +462,7 @@ static int build_and_check_tag(jwe_enc enc,  struct jwt_item items[JWE_ELT_MAX],
+ 
+ 	struct buffer *tag_data = alloc_trash_chunk();
+ 	struct buffer *hmac = alloc_trash_chunk();
++	unsigned int hmac_len = 0;
+ 
+ 	if (!tag_data || !hmac)
+ 		goto end;
+@@ -489,8 +491,9 @@ static int build_and_check_tag(jwe_enc enc,  struct jwt_item items[JWE_ELT_MAX],
+ 	/* Compute the HMAC SHA-XXX of the concatenated value above */
+ 	if (!HMAC(hash, b_orig(decrypted_cek), mac_key_len,
+ 	          (unsigned char*)b_orig(tag_data), b_data(tag_data),
+-	          (unsigned char*)b_orig(hmac), (unsigned int*)&hmac->data))
++	          (unsigned char*)b_orig(hmac), &hmac_len))
+ 		goto end;
++	hmac->data = hmac_len;
+ 
+ 	/* Double check that buffer lengths line up before the comparison */
+ 	if (unlikely(b_data(decoded_items[JWE_ELT_TAG]) != b_data(hmac) >> 1))
