@@ -302,15 +302,20 @@ buildWabt() {
 buildGmp() {
   cd "$SOURCE_ROOT"
   sudo yum install -y xz
-  URL=https://gmplib.org/download/gmp/gmp-6.2.1.tar.xz
-  curl -sSL $URL | tar xJf - || error "gmplib 6.2.1"
+  URL=https://ftp.gnu.org/gnu/gmp/gmp-6.2.1.tar.xz
+  curl --http1.1 -fSL --retry 5 --retry-delay 5 -o gmp-6.2.1.tar.xz "$URL" || error "GMP download failed"
+  xz -t gmp-6.2.1.tar.xz || error "GMP archive integrity check failed"
+  tar -xJf gmp-6.2.1.tar.xz || error "GMP extraction failed"
   cd gmp-6.2.1
   ./configure --prefix=${PREFIX} --with-pic
   make
   sudo make install
 
-  sudo mkdir -p /builddir/build/BUILD/gnutls-3.8.3/bundled_gmp/.libs/
-  sudo cp ${SOURCE_ROOT}/gmp-6.2.1/.libs/libgmp.a /builddir/build/BUILD/gnutls-3.8.3/bundled_gmp/.libs/
+  # Determine the installed GnuTLS version dynamically.
+  GNUTLS_VERSION=$(rpm -q --qf '%{VERSION}' gnutls) || error "Unable to determine GnuTLS version"
+  GMP_LIB_DIR="/builddir/build/BUILD/gnutls-${GNUTLS_VERSION}/bundled_gmp/.libs"
+  sudo mkdir -p "$GMP_LIB_DIR"
+  sudo cp "${SOURCE_ROOT}/gmp-6.2.1/.libs/libgmp.a" "$GMP_LIB_DIR/"
 }
 
 #==============================================================================
@@ -408,15 +413,28 @@ function installRust() {
   cd "$SOURCE_ROOT"
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh /dev/stdin -y
   export PATH="$HOME/.cargo/bin:$PATH"
-  local tc=/opt/rh/gcc-toolset-12/root/usr/bin
-  local cc_bin=gcc cxx_bin=g++
-  if [ -x "$tc/g++" ]; then
-    cc_bin="$tc/gcc"
-    cxx_bin="$tc/g++"
-  fi
-  CC="$cc_bin" CXX="$cxx_bin" cargo install cxxbridge-cmd --version $ver |& tee -a "$LOG_FILE"
-  CC="$cc_bin" CXX="$cxx_bin" cargo install wasm-opt |& tee -a "$LOG_FILE"
+  cargo install cxxbridge-cmd --version $ver |& tee -a "$LOG_FILE"
+  cargo install wasm-opt |& tee -a "$LOG_FILE"
   rustup target add wasm32-wasip1 |& tee -a "$LOG_FILE"
+}
+
+#==============================================================================
+# Select GCC Toolset 12 dynamically for Rust/Cargo C++20 compilation.
+installRustWithGCC12() {
+  local gcc_bin
+  local gxx_bin
+
+  gcc_bin=$(rpm -ql gcc-toolset-12-gcc 2>/dev/null | grep '/bin/gcc$') ||
+    error "Unable to locate GCC Toolset 12 gcc"
+
+  gxx_bin=$(rpm -ql gcc-toolset-12-gcc-c++ 2>/dev/null | grep '/bin/g++$') ||
+    error "Unable to locate GCC Toolset 12 g++"
+
+  if [ ! -x "$gcc_bin" ] || [ ! -x "$gxx_bin" ]; then
+    error "GCC Toolset 12 compiler not found"
+  fi
+
+  CC="$gcc_bin" CXX="$gxx_bin" installRust
 }
 
 #==============================================================================
@@ -456,19 +474,19 @@ case "$DISTRO" in
   export LC_ALL=en_US.utf8
 
   sudo alternatives --install /usr/bin/ld ld /opt/rh/gcc-toolset-12/root/usr/bin/ld.bfd 100
-  sudo ln -s /opt/rh/gcc-toolset-12/root/usr/bin/ld.bfd ${PREFIX}/bin
-  sudo ln -s /opt/rh/gcc-toolset-12/root/usr/lib/gcc/s390x-redhat-linux/12/libatomic.so ${PREFIX}/lib/libatomic.so
-  sudo ln -s /opt/rh/gcc-toolset-12/root/usr/lib/gcc/s390x-redhat-linux/12/libatomic.a ${PREFIX}/lib/libatomic.a
+  sudo ln -sfn /opt/rh/gcc-toolset-12/root/usr/bin/ld.bfd ${PREFIX}/bin/ld.bfd
+  sudo ln -sfn /opt/rh/gcc-toolset-12/root/usr/lib/gcc/s390x-redhat-linux/12/libatomic.so ${PREFIX}/lib/libatomic.so
+  sudo ln -sfn /opt/rh/gcc-toolset-12/root/usr/lib/gcc/s390x-redhat-linux/12/libatomic.a ${PREFIX}/lib/libatomic.a
   export EXTRA_CFLAGS="--gcc-install-dir=/opt/rh/gcc-toolset-12/root/usr/lib/gcc/s390x-redhat-linux/12 "
   sudo alternatives --install ${PREFIX}/bin/cc cc /opt/rh/gcc-toolset-12/root/usr/bin/gcc 30
   sudo alternatives --install ${PREFIX}/bin/gcc gcc /opt/rh/gcc-toolset-12/root/usr/bin/gcc 30
   sudo alternatives --install ${PREFIX}/bin/g++ g++ /opt/rh/gcc-toolset-12/root/usr/bin/g++ 30
   if [[ $DISTRO =~ "rhel-9" ]]; then
-    sudo ln -s /usr/bin/python3.12 /usr/local/bin/python3
-    sudo ln -s /usr/bin/pip3.12 /usr/local/bin/pip3
+    sudo ln -sfn /usr/bin/python3.12 /usr/local/bin/python3
+    sudo ln -sfn /usr/bin/pip3.12 /usr/local/bin/pip3
   fi
 
-  installRust
+  installRustWithGCC12
   export PATH=$PATH:$HOME/.rustup/toolchains/stable-s390x-unknown-linux-gnu/lib/rustlib/s390x-unknown-linux-gnu/bin/gcc-ld
 
   #Install Python packages
