@@ -64,7 +64,7 @@ function configureAndInstall() {
     #Build and install libc6-compat
 
 	cd $SOURCE_ROOT
-	wget http://git.musl-libc.org/cgit/musl/snapshot/musl-$PACKAGE_VERSION.tar.gz
+	wget https://musl.libc.org/releases/musl-$PACKAGE_VERSION.tar.gz
 	tar -xzf musl-$PACKAGE_VERSION.tar.gz
 
 	cd musl-$PACKAGE_VERSION
@@ -124,7 +124,7 @@ prepare #Check Prequisites
 DISTRO="$ID-$VERSION_ID"
 
 case "$DISTRO" in
-"rhel-8.10" | "rhel-9.6" | "rhel-9.7" | "rhel-9.8" | "rhel-10.0" | "rhel-10.1" | "rhel-10.2")
+"rhel-8.10" | "rhel-9.6" | "rhel-9.8" | "rhel-10.0" | "rhel-10.2")
     printf -- "Installing %s %s for %s \n" "$PACKAGE_NAME" "$PACKAGE_VERSION" "$DISTRO" |& tee -a "$LOG_FILE"
     printf -- "Installing dependencies... it may take some time.\n"
     sudo yum install -y gcc gcc-c++ make wget tar |& tee -a "$LOG_FILE"
