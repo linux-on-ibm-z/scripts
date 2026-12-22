@@ -1713,6 +1713,7 @@ function buildV8() {
     source $PRESERVE_ENVARS
     NAME_V8=v8
     VERSION_V8=13.4.115
+    V8_GIT_TAG=13.4.114.21  # cbdeps label 13.4.115 is not an upstream V8 tag
     BUILD_V8=3
     PACKAGE_V8=$NAME_V8-linux-s390x-$VERSION_V8-$BUILD_V8
 
@@ -1727,7 +1728,7 @@ function buildV8() {
     cat >.gclient <<EOF
 solutions = [
   {
-    "url": "https://chromium.googlesource.com/v8/v8.git@$VERSION_V8",
+    "url": "https://chromium.googlesource.com/v8/v8.git@$V8_GIT_TAG",
     "managed": False,
     "name": "v8",
     "deps_file": "DEPS",
