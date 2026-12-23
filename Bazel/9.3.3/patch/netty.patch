@@ -1,0 +1,31 @@
+diff --git a/pom.xml b/pom.xml
+index c83c9960fd..cb92940c97 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -1312,6 +1312,26 @@
+             <groupId>org.revapi</groupId>
+             <artifactId>revapi-java</artifactId>
+             <version>0.26.1</version>
++            <exclusions>
++              <exclusion>
++                <groupId>org.apache.logging.log4j</groupId>
++                <artifactId>log4j-api</artifactId>
++              </exclusion>
++              <exclusion>
++                <groupId>org.apache.logging.log4j</groupId>
++                <artifactId>log4j-core</artifactId>
++              </exclusion>
++            </exclusions>
++          </dependency>
++          <dependency>
++            <groupId>org.apache.logging.log4j</groupId>
++            <artifactId>log4j-api</artifactId>
++            <version>2.17.2</version>
++          </dependency>
++          <dependency>
++            <groupId>org.apache.logging.log4j</groupId>
++            <artifactId>log4j-core</artifactId>
++            <version>2.17.2</version>
+           </dependency>
+         </dependencies>
+         <configuration>
