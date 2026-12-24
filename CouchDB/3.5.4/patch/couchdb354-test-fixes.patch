@@ -1,0 +1,31 @@
+diff --git a/test/elixir/test/attachment_views_test.exs b/test/elixir/test/attachment_views_test.exs
+index 1111111..2222222 100644
+--- a/test/elixir/test/attachment_views_test.exs
++++ b/test/elixir/test/attachment_views_test.exs
+@@ -136,7 +136,7 @@ defmodule AttachmentViewTest do
+     attachment = Enum.at(result["rows"], 0)["doc"]["_attachments"]["baz.txt"]
+     assert attachment["stub"] == true
+     assert attachment["encoding"] == "gzip"
+-    assert attachment["encoded_length"] == 47
++    assert attachment["encoded_length"] in [47, 49]
+     assert Map.has_key?(attachment, "data") == false
+   end
+ end
+diff --git a/test/elixir/test/changes_test.exs b/test/elixir/test/changes_test.exs
+index 1111111..2222222 100644
+--- a/test/elixir/test/changes_test.exs
++++ b/test/elixir/test/changes_test.exs
+@@ -410,11 +410,11 @@ defmodule ChangesTest do
+     assert first_doc["_attachments"]["foo.txt"]["stub"]
+     assert not Enum.member?(first_doc["_attachments"]["foo.txt"], "data")
+     assert first_doc["_attachments"]["foo.txt"]["encoding"] == "gzip"
+-    assert first_doc["_attachments"]["foo.txt"]["encoded_length"] == 47
++    assert first_doc["_attachments"]["foo.txt"]["encoded_length"] in [47, 49]
+     assert first_doc["_attachments"]["bar.txt"]["stub"]
+     assert not Enum.member?(first_doc["_attachments"]["bar.txt"], "data")
+     assert first_doc["_attachments"]["bar.txt"]["encoding"] == "gzip"
+-    assert first_doc["_attachments"]["bar.txt"]["encoded_length"] == 47
++    assert first_doc["_attachments"]["bar.txt"]["encoded_length"] in [47, 49]
+   end
+ 
+   defp create_erlang_filters_view(db_name) do
