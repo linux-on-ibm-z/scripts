@@ -1,0 +1,121 @@
+diff --git a/Dockerfile.rego b/Dockerfile.rego
+index 04eef065c0..5ad5536ae7 100644
+--- a/Dockerfile.rego
++++ b/Dockerfile.rego
+@@ -3,11 +3,12 @@ package docker
+ 
+ import rego.v1
+ 
+-# Deny base images that are not from the approved chainguard namespace.
++# Deny base images that are not from the approved chainguard namespace or distroless static.
+ deny_msgs contains msg if {
+ 	input.image
+ 	not startswith(input.image.fullRepo, "docker.io/chainguard/")
+-	msg := sprintf("base image %q is not allowed; only docker.io/chainguard images are permitted", [input.image.ref])
++	input.image.fullRepo != "gcr.io/distroless/static"
++	msg := sprintf("base image %q is not allowed; only approved base images are permitted", [input.image.ref])
+ }
+ 
+ decision := {
+diff --git a/Makefile b/Makefile
+index 61bf9354b0..54c82c8c3f 100644
+--- a/Makefile
++++ b/Makefile
+@@ -48,6 +48,8 @@ BIN := opa_$(GOOS)_$(GOARCH)
+ 
+ # Optional external configuration useful for forks of OPA
+ DOCKER_IMAGE ?= openpolicyagent/opa
++DOCKER_BASE_IMAGE ?= chainguard/static:latest
++DOCKER_DEBUG_BASE_IMAGE ?= chainguard/busybox:latest
+ S3_RELEASE_BUCKET ?= opa-releases
+ FUZZ_TIME ?= 1h
+ VERSION_CHECK_URL ?= #Default empty
+@@ -393,19 +395,19 @@ image-quick: image-quick-$(GOARCH)
+ image-quick-%: ensure-executable-bin
+ 	$(DOCKER) build \
+ 		-t $(DOCKER_IMAGE):$(VERSION) \
+-		--build-arg BASE=chainguard/static:latest \
++		--build-arg BASE=$(DOCKER_BASE_IMAGE) \
+ 		--build-arg BIN_DIR=$(RELEASE_DIR) \
+ 		--platform linux/$* \
+ 		.
+ 	$(DOCKER) build \
+ 		-t $(DOCKER_IMAGE):$(VERSION)-debug \
+-		--build-arg BASE=chainguard/busybox:latest \
++		--build-arg BASE=$(DOCKER_DEBUG_BASE_IMAGE) \
+ 		--build-arg BIN_DIR=$(RELEASE_DIR) \
+ 		--platform linux/$* \
+ 		.
+ 	$(DOCKER) build \
+ 		-t $(DOCKER_IMAGE):$(VERSION)-static \
+-		--build-arg BASE=chainguard/static:latest \
++		--build-arg BASE=$(DOCKER_BASE_IMAGE) \
+ 		--build-arg BIN_DIR=$(RELEASE_DIR) \
+ 		--build-arg BIN_SUFFIX=_static \
+ 		--platform linux/$* \
+@@ -413,7 +415,7 @@ image-quick-%: ensure-executable-bin
+ 
+ 	$(DOCKER) build \
+ 		-t $(DOCKER_IMAGE):$(VERSION)-static-debug \
+-		--build-arg BASE=chainguard/busybox:latest \
++		--build-arg BASE=$(DOCKER_DEBUG_BASE_IMAGE) \
+ 		--build-arg BIN_DIR=$(RELEASE_DIR) \
+ 		--build-arg BIN_SUFFIX=_static \
+ 		--platform linux/$* \
+@@ -424,7 +426,7 @@ image-quick-%: ensure-executable-bin
+ push-manifest-list-%: ensure-executable-bin
+ 	$(DOCKER) buildx build \
+ 		--tag $(DOCKER_IMAGE):$* \
+-		--build-arg BASE=chainguard/static:latest \
++		--build-arg BASE=$(DOCKER_BASE_IMAGE) \
+ 		--build-arg BIN_DIR=$(RELEASE_DIR) \
+ 		--platform $(DOCKER_PLATFORMS) \
+ 		--provenance=false \
+@@ -432,7 +434,7 @@ push-manifest-list-%: ensure-executable-bin
+ 		.
+ 	$(DOCKER) buildx build \
+ 		--tag $(DOCKER_IMAGE):$*-debug \
+-		--build-arg BASE=chainguard/busybox:latest \
++		--build-arg BASE=$(DOCKER_DEBUG_BASE_IMAGE) \
+ 		--build-arg BIN_DIR=$(RELEASE_DIR) \
+ 		--platform $(DOCKER_PLATFORMS) \
+ 		--provenance=false \
+@@ -441,7 +443,7 @@ push-manifest-list-%: ensure-executable-bin
+ 
+ 	$(DOCKER) buildx build \
+ 		--tag $(DOCKER_IMAGE):$*-static \
+-		--build-arg BASE=chainguard/static:latest \
++		--build-arg BASE=$(DOCKER_BASE_IMAGE) \
+ 		--build-arg BIN_DIR=$(RELEASE_DIR) \
+ 		--build-arg BIN_SUFFIX=_static \
+ 		--platform $(DOCKER_PLATFORMS) \
+@@ -451,7 +453,7 @@ push-manifest-list-%: ensure-executable-bin
+ 
+ 	$(DOCKER) buildx build \
+ 		--tag $(DOCKER_IMAGE):$*-static-debug \
+-		--build-arg BASE=chainguard/busybox:latest \
++		--build-arg BASE=$(DOCKER_DEBUG_BASE_IMAGE) \
+ 		--build-arg BIN_DIR=$(RELEASE_DIR) \
+ 		--build-arg BIN_SUFFIX=_static \
+ 		--platform $(DOCKER_PLATFORMS) \
+diff --git a/build/run-wasm-rego-tests.sh b/build/run-wasm-rego-tests.sh
+index 51bbdaf3f8..5fa8fee9a9 100755
+--- a/build/run-wasm-rego-tests.sh
++++ b/build/run-wasm-rego-tests.sh
+@@ -17,6 +17,7 @@ VERBOSE=${VERBOSE:-"0"}
+ TESTGEN_CONTAINER_NAME="opa-wasm-testgen-container"
+ TESTRUN_CONTAINER_NAME="opa-wasm-testrun-container"
+ WASM_BUILD_ONLY=${WASM_BUILD_ONLY:-"false"}
++NODE_IMAGE=${NODE_IMAGE:-"node:14"}
+ 
+ function main {
+     trap interrupt SIGINT SIGTERM
+@@ -75,7 +76,7 @@ function run_testcases {
+         --volumes-from $TESTGEN_CONTAINER_NAME:z \
+         -e VERBOSE=$VERBOSE \
+         -w /scratch \
+-        node:14 \
++        $NODE_IMAGE \
+         sh -c 'tar xzf \
+             /src/.go/cache/testcases.tar.gz \
+             && node test.js opa.wasm' &
