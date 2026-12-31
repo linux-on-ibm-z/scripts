@@ -2,23 +2,7 @@ diff --git a/third_party/xla/xla/pjrt/tiled_linearizer.cc b/third_party/xla/xla/
 index 3642b5a82b6..230949d0fb9 100644
 --- a/third_party/xla/xla/pjrt/tiled_linearizer.cc
 +++ b/third_party/xla/xla/pjrt/tiled_linearizer.cc
-@@ -339,6 +339,7 @@ void RepackToHardwareLayout(absl::Span<const uint8_t> source_buffer,
-       std::memcpy(target_buffer, source_buffer.data(), input_bytes);
-     }
-   } else {
-+#if HWY_IS_LITTLE_ENDIAN
-     for (size_t i = 0; i < full_reads; ++i) {
-       // If inputs are pointer aliases, copy source to staging buffer so we can
-       // modify source/target in place. Compiler actually optimizes the memcpy
-@@ -388,6 +389,7 @@ void RepackToHardwareLayout(absl::Span<const uint8_t> source_buffer,
-       RepackToHardwareLayoutSublaneHighway<kPackingFactor, kLaneCount>(
-           staging_buffer, &target_buffer[kLaneCount * full_reads]);
-     }
-+#endif  // HWY_IS_LITTLE_ENDIAN
-   }
- }
- 
-@@ -429,6 +431,7 @@ void RepackToHostLayout(absl::Span<const uint32_t> input,
+@@ -281,6 +281,7 @@ void RepackToHostLayout(absl::Span<const uint32_t> input,
    const size_t full_writes = output_bytes / kBytesWrittenPerSublane;
    const size_t partial_bytes_remaining = output_bytes % kBytesWrittenPerSublane;
    if constexpr (kPackingFactor > 1) {
@@ -26,7 +10,7 @@ index 3642b5a82b6..230949d0fb9 100644
      for (size_t i = 0; i < full_writes; ++i) {
        RepackToHostLayoutSublaneHighway<kPackingFactor, kLaneCount>(
            &input[kLaneCount * i], tsl::safe_reinterpret_cast<uint32_t*>(
-@@ -440,6 +443,7 @@ void RepackToHostLayout(absl::Span<const uint32_t> input,
+@@ -292,6 +293,7 @@ void RepackToHostLayout(absl::Span<const uint32_t> input,
        std::memcpy(&output[kBytesWrittenPerSublane * full_writes],
                    staging_buffer, partial_bytes_remaining);
      }
@@ -34,14 +18,30 @@ index 3642b5a82b6..230949d0fb9 100644
    } else {
      std::memcpy(output.data(), input.data(), output.size());
    }
-@@ -550,7 +554,6 @@ absl::InlinedVector<int64_t, 2> GetResolvedTopLevelTiling(
- 
+@@ -538,7 +540,6 @@ bool HasUnpackedPackingSubtile(
+   } else if (byte_width == 8) {
      // For 8-byte types, change the element size to 4 bytes, add a trailing
      // input dimension [..., 2], and transpose it to an output major dimension.
--    static_assert(tsl::port::kLittleEndian);
-     TF_RET_CHECK(byte_width == 8) << byte_width;
+-    static_assert(std::endian::native == std::endian::little);
+     TF_RET_CHECK(device_layout.split_configs().empty());
      // Add a size-1 dimension for scalars, since it becomes a tiled dimension.
      if (ndim == 0) {
+@@ -562,7 +563,6 @@ bool HasUnpackedPackingSubtile(
+     // For C128 (16-byte complex of two F64s), split into four 4-byte components
+     // [..., 2 (real/imag), 2 (hi/lo)] and transpose them to major output
+     // dimensions [2, 2, ...].
+-    static_assert(std::endian::native == std::endian::little);
+     TF_RET_CHECK(device_layout.split_configs().empty());
+     TF_RET_CHECK(byte_width == 16 && host_shape.element_type() == C128)
+         << byte_width;
+@@ -785,7 +785,6 @@ absl::Status
+         packing_factor);
+   }
+
+-  static_assert(std::endian::native == std::endian::little);
+   const int ndim = static_cast<int>(literal_shape.dimensions().size());
+   const int lead_dims = byte_width <= 4 ? 0 : (byte_width == 8 ? 1 : 2);
+   int64_t transpose_byte_width = byte_width;
 diff --git a/third_party/xla/xla/pjrt/tiled_linearizer_highway.h b/third_party/xla/xla/pjrt/tiled_linearizer_highway.h
 index c4452f6301d..c07a46f7bfc 100644
 --- a/third_party/xla/xla/pjrt/tiled_linearizer_highway.h
@@ -75,3 +75,131 @@ index c4452f6301d..c07a46f7bfc 100644
  
  }  // namespace xla
  
+diff --git a/MODULE.bazel b/MODULE.bazel
+index 831d4891fbf..ff885588b0a 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -29,6 +29,7 @@ single_version_override(
+         "//third_party/py:rules_python_freethreaded.patch",
+         "//third_party/py:rules_python_scope.patch",
+         "//third_party/py:rules_python_windows_long_path.patch",
++        "//third_party/py:rules_python_s390x.patch",
+     ],
+     version = "2.4.5",
+ )
+@@ -50,6 +51,10 @@ single_version_override(
+         "//third_party/protobuf:fix_message_lite_incomplete_type.patch",
+         # The following patch is needed to fix package loading for `bazel query "deps(//xla/...)"`.
+         "//third_party/protobuf:fix_python_dist_package.patch",
++        # Below patch is required to fix upb decoding of closed enums on big endian systems(e.g. s390x).
++        # Backport of protobuf 35.0/36.0 fixes;
++        # can be removed once protobuf is upgraded to >= 36.0.
++        "//third_party/protobuf:fix_upb_big_endian_enum_decode.patch",
+     ],
+     version = "33.6",
+ )
+@@ -328,6 +333,7 @@ pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+     target_platforms = [
+         "{os}_x86_64",
+         "{os}_aarch64",
++        "linux_s390x",
+     ] + ([
+         "{os}_x86_64_freethreaded",
+         "{os}_aarch64_freethreaded",
+diff --git a/configure.py b/configure.py
+index a542dca37f1..61e4c39aa27 100644
+--- a/configure.py
++++ b/configure.py
+@@ -1135,8 +1135,15 @@ def set_system_libs_flag(environ_cp):
+   """Set system libs flags."""
+   syslibs = environ_cp.get('TF_SYSTEM_LIBS', '')
+
+-  if is_s390x() and 'boringssl' not in syslibs:
+-    syslibs = 'boringssl' + (', ' + syslibs if syslibs else '')
++  if is_s390x():
++    # BoringSSL does not support s390x and Bzlmod ignores TF_SYSTEM_LIBS for BCR
++    # modules, so replace the `boringssl` module with the system OpenSSL one.
++    write_to_bazelrc(
++        'build --override_module=boringssl='
++        '%workspace%/third_party/systemlibs/boringssl_module'
++    )
++    if 'boringssl' not in syslibs:
++      syslibs = 'boringssl' + (', ' + syslibs if syslibs else '')
+
+   if syslibs:
+     if ',' in syslibs:
+diff --git a/third_party/protobuf/fix_upb_big_endian_enum_decode.patch b/third_party/protobuf/fix_upb_big_endian_enum_decode.patch
+new file mode 100644
+index 00000000000..6c58c8cdde8
+--- /dev/null
++++ b/third_party/protobuf/fix_upb_big_endian_enum_decode.patch
+@@ -0,0 +1,34 @@
++# Copyright 2026 The OpenXLA Authors.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++# ==============================================================================
++diff --git a/upb/wire/decode.c b/upb/wire/decode.c
++--- a/upb/wire/decode.c
+++++ b/upb/wire/decode.c
++@@ -488,6 +488,7 @@
++       _upb_Decoder_AddEnumValueToUnknown(d, msg, field, &elem);
++       continue;
++     }
+++    _upb_Decoder_MungeInt32(&elem);
++     if (_upb_Decoder_Reserve(d, arr, 1)) {
++       out = UPB_PTR_AT(upb_Array_MutableDataPtr(arr),
++                        arr->UPB_PRIVATE(size) * 4, void);
++@@ -1079,6 +1080,7 @@
++           *op = kUpb_DecodeOp_UnknownField;
++           return ptr;
++         }
+++        _upb_Decoder_MungeInt32(val);
++       } else {
++         _upb_Decoder_Munge(field, val);
++       }
++
+diff --git a/third_party/py/rules_python_s390x.patch b/third_party/py/rules_python_s390x.patch
+new file mode 100644
+index 00000000000..6df52bea68a
+--- /dev/null
++++ b/third_party/py/rules_python_s390x.patch
+@@ -0,0 +1,14 @@
++diff --git a/python/private/pypi/extension.bzl b/python/private/pypi/extension.bzl
++index cafe245e..cf659139 100644
++--- a/python/private/pypi/extension.bzl
+++++ b/python/private/pypi/extension.bzl
++@@ -76,7 +76,7 @@ def default_platforms():
++     platforms = {}
++
++     # Linux platforms
++-    for cpu in ["x86_64", "aarch64"]:
+++    for cpu in ["x86_64", "aarch64", "s390x"]:
++         for freethreaded in ["", "_freethreaded"]:
++             platform_name = "linux_{}{}".format(cpu, freethreaded)
++             platforms[platform_name] = {
++
+diff --git a/third_party/systemlibs/boringssl_module/BUILD.bazel b/third_party/systemlibs/boringssl_module/BUILD.bazel
+new file mode 120000
+index 00000000000..bee2aecaa19
+--- /dev/null
++++ b/third_party/systemlibs/boringssl_module/BUILD.bazel
+@@ -0,0 +1 @@
++../boringssl.BUILD
+\ No newline at end of file
+diff --git a/third_party/systemlibs/boringssl_module/MODULE.bazel b/third_party/systemlibs/boringssl_module/MODULE.bazel
+new file mode 100644
+index 00000000000..30c8e516dc1
+--- /dev/null
++++ b/third_party/systemlibs/boringssl_module/MODULE.bazel
+@@ -0,0 +1 @@
++module(name = "boringssl")

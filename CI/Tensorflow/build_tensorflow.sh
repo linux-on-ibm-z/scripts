@@ -38,8 +38,8 @@ export XDG_CACHE_HOME=$work_dir
 
 cd $work_dir/bazel
 rm -rf *
-wget https://github.com/bazelbuild/bazel/releases/download/7.4.1/bazel-7.4.1-dist.zip
-unzip bazel-7.4.1-dist.zip
+wget https://github.com/bazelbuild/bazel/releases/download/8.8.2/bazel-8.8.2-dist.zip
+unzip bazel-8.8.2-dist.zip
 chmod -R +w .
 env EXTRA_BAZEL_ARGS="--tool_java_runtime_version=local_jdk" bash ./compile.sh
 export PATH=$work_dir/bazel/output/:$PATH
@@ -59,10 +59,10 @@ python -V
 cd $work_dir
 wget https://apt.llvm.org/llvm.sh
 chmod +x llvm.sh
-sudo ./llvm.sh 21
+sudo ./llvm.sh 22
 rm ./llvm.sh
-sudo ln -sf /usr/bin/clang-21 /usr/bin/clang
-sudo ln -sf /usr/bin/clang++-21 /usr/bin/clang++
+sudo ln -sf /usr/bin/clang-22 /usr/bin/clang
+sudo ln -sf /usr/bin/clang++-22 /usr/bin/clang++
 clang --version
 
 export GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=True
@@ -88,22 +88,15 @@ pip3 install ./tensorflow_io_gcs_filesystem-0.37.1-cp*-cp*-linux_s390x.whl
 
 cd $work_dir/tensorflow/
 
-sed -i '/name *= *"XNNPACK"/a\
-        patch_file = ["//third_party:xnn.patch"],' tensorflow/workspace2.bzl
-
 mkdir $work_dir/patch
 curl -sSL "${PATCH_URL}/patch_file1.txt" -o $work_dir/patch/patch_file1.txt
-curl -sSL "${PATCH_URL}/patch_xnnpack.txt" -o $work_dir/patch/patch_xnnpack.txt
 curl -sSL "${PATCH_URL}/patch_file2.txt" -o $work_dir/patch/patch_file2.txt
 curl -sSL "${PATCH_URL}/patch_file_3.txt" -o $work_dir/patch/patch_file_3.txt
-curl -sSL "${PATCH_URL}/patch_builtin_fp16.txt" -o $work_dir/patch/patch_builtin_fp16.txt
 curl -sSL "${PATCH_URL}/patch_vector_ops.txt" -o $work_dir/patch/patch_vector_ops.txt
 
 patch -p1 < $work_dir/patch/patch_file1.txt
-patch -p1 < $work_dir/patch/patch_xnnpack.txt
 patch -p1 < $work_dir/patch/patch_file2.txt
 patch -p1 < $work_dir/patch/patch_file_3.txt
-patch -p1 < $work_dir/patch/patch_builtin_fp16.txt
 patch -p1 < $work_dir/patch/patch_vector_ops.txt
 
 export TEST_TMPDIR=$work_dir/Tensorflow_tmp
@@ -113,7 +106,7 @@ sleep 5s
 unset CC
 unset CXX
 
-TF_SYSTEM_LIBS="boringssl" TMPDIR="$work_dir/Tensorflow_tmp" bazel build --copt=-Wno-gnu-offsetof-extensions   //tensorflow/tools/pip_package:wheel --repo_env=WHEEL_NAME=tensorflow_cpu --define=with_openssl_support=true --linkopt="-l:libssl.so.3" --linkopt="-l:libcrypto.so.3" --action_env=CC="/usr/bin/clang" --action_env=CXX="/usr/bin/clang++"
+TMPDIR="$work_dir/Tensorflow_tmp" bazel build //tensorflow/tools/pip_package:wheel --repo_env=WHEEL_NAME=tensorflow_cpu
 ls bazel-bin/tensorflow/tools/pip_package/wheel_house/
 
 rm -rf $work_dir/tensorflow_wheel/*
