@@ -1,0 +1,91 @@
+diff --git a/Makefile b/Makefile
+index 7f55fa5..5ae2fe8 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1,13 +1,17 @@
+ NAME = osixia/light-baseimage
+ VERSION = 1.3.2
++BASE_IMAGE = debian:trixie-slim
++ifeq ($(shell uname -m),s390x)
++BASE_IMAGE = debian:trixie-slim
++endif
+ 
+ .PHONY: build build-nocache test tag-latest push push-latest release git-tag-version
+ 
+ build:
+-	docker build -f image/Dockerfile -t $(NAME):$(VERSION) --rm image
++	docker build --network=host --build-arg BASE_IMAGE=$(BASE_IMAGE) -f image/Dockerfile -t $(NAME):$(VERSION) --rm image
+ 
+ build-nocache:
+-	docker build -f image/Dockerfile -t $(NAME):$(VERSION) --no-cache --rm image
++	docker build --network=host --build-arg BASE_IMAGE=$(BASE_IMAGE) -f image/Dockerfile -t $(NAME):$(VERSION) --no-cache --rm image
+ 
+ test:
+ 	env NAME=$(NAME) VERSION=$(VERSION) bats test/test.bats
+diff --git a/image/Dockerfile b/image/Dockerfile
+index be4b87b..306a5c0 100644
+--- a/image/Dockerfile
++++ b/image/Dockerfile
+@@ -1,4 +1,5 @@
+-FROM debian:buster-slim
++ARG BASE_IMAGE=debian:trixie-slim
++FROM ${BASE_IMAGE}
+ 
+ COPY . /container
+ RUN /container/build.sh
+diff --git a/image/service-available/:ssl-tools/download.sh b/image/service-available/:ssl-tools/download.sh
+index a699f0f..d5770cb 100755
+--- a/image/service-available/:ssl-tools/download.sh
++++ b/image/service-available/:ssl-tools/download.sh
+@@ -13,6 +13,10 @@ case "${UARCH}" in
+         HOST_ARCH="arm64"
+     ;;
+     
++    "s390x")
++        HOST_ARCH="s390x"
++    ;;
++    
+     "armv7l" | "armv6l" | "armhf")
+         HOST_ARCH="arm"
+     ;;
+@@ -51,14 +55,22 @@ if [[ "${HOST_ARCH}" == 'arm' ]]; then
+     LC_ALL=C DEBIAN_FRONTEND=noninteractive c_rehash
+ fi
+ 
++if [[ "${HOST_ARCH}" == 's390x' ]]; then
++    CFSSL_URL="https://github.com/cloudflare/cfssl/releases/download/v1.6.4/cfssl_1.6.4_linux_${HOST_ARCH}"
++    CFSSLJSON_URL="https://github.com/cloudflare/cfssl/releases/download/v1.6.4/cfssljson_1.6.4_linux_${HOST_ARCH}"
++else
++    CFSSL_URL="https://github.com/osixia/cfssl/releases/download/1.5.0/cfssl_linux-${HOST_ARCH}"
++    CFSSLJSON_URL="https://github.com/osixia/cfssl/releases/download/1.5.0/cfssljson_linux-${HOST_ARCH}"
++fi
++
+ echo "Download cfssl ..."
+-echo "curl -o /usr/sbin/cfssl -SL https://github.com/osixia/cfssl/releases/download/1.5.0/cfssl_linux-${HOST_ARCH}"
+-curl -o /usr/sbin/cfssl -SL "https://github.com/osixia/cfssl/releases/download/1.5.0/cfssl_linux-${HOST_ARCH}"
++echo "curl -o /usr/sbin/cfssl -SL ${CFSSL_URL}"
++curl -o /usr/sbin/cfssl -SL "${CFSSL_URL}"
+ chmod 700 /usr/sbin/cfssl
+ 
+ echo "Download cfssljson ..."
+-echo "curl -o /usr/sbin/cfssljson -SL https://github.com/osixia/cfssl/releases/download/1.5.0/cfssljson_linux-${HOST_ARCH}"
+-curl -o /usr/sbin/cfssljson -SL "https://github.com/osixia/cfssl/releases/download/1.5.0/cfssljson_linux-${HOST_ARCH}"
++echo "curl -o /usr/sbin/cfssljson -SL ${CFSSLJSON_URL}"
++curl -o /usr/sbin/cfssljson -SL "${CFSSLJSON_URL}"
+ chmod 700 /usr/sbin/cfssljson
+ 
+ echo "Project sources: https://github.com/cloudflare/cfssl"
+diff --git a/image/tool/run b/image/tool/run
+index 7516d20..baac09c 100755
+--- a/image/tool/run
++++ b/image/tool/run
+@@ -296,7 +296,7 @@ def import_env_files():
+ 						debug("process environment file : " + filepath)
+ 
+ 						if file.endswith(ENV_FILES_YAML_EXTENSIONS):
+-							env_vars = yaml.load(f)
++							env_vars = yaml.safe_load(f)
+ 
+ 						elif file.endswith(ENV_FILES_JSON_EXTENSIONS):
+ 							env_vars = json.load(f)
+

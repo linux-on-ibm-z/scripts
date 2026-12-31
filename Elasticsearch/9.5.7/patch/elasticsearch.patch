@@ -1,0 +1,1732 @@
+diff --git a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/DockerBase.java b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/DockerBase.java
+--- a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/DockerBase.java
++++ b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/DockerBase.java
+@@ -16,7 +16,7 @@ import org.gradle.api.Named;
+  */
+ public enum DockerBase implements Named {
+     // "latest" here is intentional, since the image name specifies "9"
+-    DEFAULT("redhat/ubi9-minimal:latest", "", "microdnf", "dockerfiles/default/Dockerfile"),
++    DEFAULT("redhat/ubi10-minimal:latest", "", "microdnf", "dockerfiles/default/Dockerfile"),
+ 
+     // The Iron Bank base image is UBI (albeit hardened), but we are required to parameterize the Docker build
+     IRON_BANK("${BASE_REGISTRY}/${BASE_IMAGE}:${BASE_TAG}", "-ironbank", "yum", "dockerfiles/ironbank/Dockerfile"),
+
+diff --git a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/Jdk.java b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/Jdk.java
+index cd82f26..f6e0091 100644
+--- a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/Jdk.java
++++ b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/Jdk.java
+@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
+ 
+ public class Jdk implements Buildable, Iterable<File> {
+ 
+-    private static final List<String> ALLOWED_ARCHITECTURES = List.of("aarch64", "x64");
++    private static final List<String> ALLOWED_ARCHITECTURES = List.of("aarch64", "s390x", "x64");
+     private static final List<String> ALLOWED_VENDORS = List.of("adoptium", "openjdk", "zulu");
+     private static final List<String> ALLOWED_PLATFORMS = List.of("darwin", "linux", "windows", "mac");
+     /**
+diff --git a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/BundledJdkPlatforms.java b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/BundledJdkPlatforms.java
+index 989cfce..09abd6f 100644
+--- a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/BundledJdkPlatforms.java
++++ b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/BundledJdkPlatforms.java
+@@ -52,7 +52,7 @@ public final class BundledJdkPlatforms {
+      */
+     public static List<String> architecturesFor(String platform, int bundledJdkMajor) {
+         return switch (platform) {
+-            case "linux" -> List.of("x64", "aarch64");
++            case "linux" -> List.of("x64", "aarch64", "s390x");
+             case "darwin" -> bundledJdkMajor < FIRST_MAJOR_WITHOUT_DARWIN_X64 ? List.of("x64", "aarch64") : List.of("aarch64");
+             case "windows" -> List.of("x64");
+             default -> throw new IllegalArgumentException("Unknown platform [" + platform + "]");
+diff --git a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/DistributionLibraries.java b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/DistributionLibraries.java
+index c040b6a..f1b5035 100644
+--- a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/DistributionLibraries.java
++++ b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/DistributionLibraries.java
+@@ -41,6 +41,7 @@ public final class DistributionLibraries {
+         return switch (architecture) {
+             case "x64" -> x64Configuration;
+             case "aarch64" -> aarch64Configuration;
++            case "s390x" -> null;
+             default -> throw new IllegalArgumentException("Unsupported linux server-launcher architecture [" + architecture + "]");
+         };
+     }
+diff --git a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/ModulePlatforms.java b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/ModulePlatforms.java
+index eadc758..4a40852 100644
+--- a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/ModulePlatforms.java
++++ b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/ModulePlatforms.java
+@@ -24,6 +24,7 @@ public final class ModulePlatforms {
+     private static final List<String> DIRECTORIES = List.of(
+         "linux-x86_64",
+         "linux-aarch64",
++        "linux-s390x",
+         "windows-x86_64",
+         "darwin-x86_64",
+         "darwin-aarch64"
+diff --git a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/PackageMetadata.java b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/PackageMetadata.java
+index 417a7e1..e2c8a33 100644
+--- a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/PackageMetadata.java
++++ b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/distribution/PackageMetadata.java
+@@ -105,7 +105,7 @@ public record PackageMetadata(Type type, Architecture architecture) {
+     public String projectName() {
+         String architecturePrefix = switch (architecture) {
+             case X64 -> "";
+-            case AARCH64 -> architecture.javaClassifier + "-";
++            case AARCH64, S390X -> architecture.javaClassifier + "-";
+         };
+         return architecturePrefix + type.extension();
+     }
+@@ -117,6 +117,7 @@ public record PackageMetadata(Type type, Architecture architecture) {
+         String architectureName = switch (architecture) {
+             case X64 -> "";
+             case AARCH64 -> "Aarch64";
++            case S390X -> "S390x";
+         };
+         return "build" + architectureName + capitalize(type.extension());
+     }
+@@ -129,10 +130,12 @@ public record PackageMetadata(Type type, Architecture architecture) {
+             case DEB -> switch (architecture) {
+                 case X64 -> "amd64";
+                 case AARCH64 -> "arm64";
++                case S390X -> "s390x";
+             };
+             case RPM -> switch (architecture) {
+                 case X64 -> "X86_64";
+                 case AARCH64 -> "aarch64";
++                case S390X -> "s390x";
+             };
+         };
+     }
+diff --git a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/docker/DockerBuildTask.java b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/docker/DockerBuildTask.java
+index ee5ef91..fdac885 100644
+--- a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/docker/DockerBuildTask.java
++++ b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/docker/DockerBuildTask.java
+@@ -275,6 +275,10 @@ public abstract class DockerBuildTask extends DefaultTask {
+ 
+                 spec.args("build", parameters.getDockerContext().get().getAsFile().getAbsolutePath());
+ 
++                if (Architecture.current() == Architecture.S390X) {
++                    spec.args("--network=host");
++                }
++
+                 if (isCrossPlatform) {
+                     spec.args("--platform", parameters.getPlatforms().get().stream().collect(Collectors.joining(",")));
+                     // Named build contexts are only supported by buildx; the non-buildx path resolves
+diff --git a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/docker/DockerVariant.java b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/docker/DockerVariant.java
+index 5a9293c..cf7db01 100644
+--- a/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/docker/DockerVariant.java
++++ b/build-tools-internal/src/main/java/org/elasticsearch/gradle/internal/docker/DockerVariant.java
+@@ -63,6 +63,7 @@ public record DockerVariant(Architecture architecture, DockerBase base) {
+         String architectureName = switch (architecture) {
+             case X64 -> "";
+             case AARCH64 -> "Aarch64";
++            case S390X -> "s390x";
+         };
+         return prefix + architectureName + (base == DockerBase.DEFAULT ? "" : toCamel(base.name())) + suffix;
+     }
+@@ -74,6 +75,7 @@ public record DockerVariant(Architecture architecture, DockerBase base) {
+         return switch (architecture) {
+             case X64 -> "";
+             case AARCH64 -> "-aarch64";
++            case S390X -> "-s390x";
+         };
+     }
+ 
+diff --git a/build-tools-internal/version.properties b/build-tools-internal/version.properties
+index ea5e514..131a054 100644
+--- a/build-tools-internal/version.properties
++++ b/build-tools-internal/version.properties
+@@ -1,8 +1,8 @@
+ elasticsearch     = 9.5.7
+ lucene            = 10.5.2
+ 
+-bundled_jdk_vendor = openjdk
+-bundled_jdk = 27.0.1.1+4@c3a705caf5044be8aa0b09e62be69b20
++bundled_jdk_vendor = adoptium
++bundled_jdk = 21.0.13.1+2
+ # optional dependencies
+ spatial4j           = 0.7
+ jts                 = 1.20.0
+diff --git a/build-tools/src/main/java/org/elasticsearch/gradle/Architecture.java b/build-tools/src/main/java/org/elasticsearch/gradle/Architecture.java
+index 273537d..a32ed12 100644
+--- a/build-tools/src/main/java/org/elasticsearch/gradle/Architecture.java
++++ b/build-tools/src/main/java/org/elasticsearch/gradle/Architecture.java
+@@ -16,7 +16,8 @@ import java.util.Optional;
+ public enum Architecture implements Named {
+ 
+     X64("x86_64", "linux/amd64", "amd64", "x64"),
+-    AARCH64("aarch64", "linux/arm64", "arm64", "aarch64");
++    AARCH64("aarch64", "linux/arm64", "arm64", "aarch64"),
++    S390X("s390x", "linux/s390x", "s390x", "s390x");
+ 
+     public final String classifier;
+     public final String dockerPlatform;
+@@ -40,6 +41,7 @@ public enum Architecture implements Named {
+         return switch (architecture) {
+             case "amd64", "x86_64" -> X64;
+             case "aarch64" -> AARCH64;
++            case "s390x" -> S390X;
+             default -> throw new IllegalArgumentException("can not determine architecture from [" + architecture + "]");
+         };
+     }
+diff --git a/distribution/archives/build.gradle b/distribution/archives/build.gradle
+index fba6329..51f6541 100644
+--- a/distribution/archives/build.gradle
++++ b/distribution/archives/build.gradle
+@@ -123,6 +123,13 @@ distribution_archives {
+     }
+   }
+ 
++  linuxS390xTar {
++    archiveClassifier = 'linux-s390x'
++    content {
++      archiveFiles('tar', 'linux', 's390x', false)
++    }
++  }
++
+   linuxTar {
+     archiveClassifier = 'linux-x86_64'
+     content {
+diff --git a/distribution/archives/linux-s390x-tar/build.gradle b/distribution/archives/linux-s390x-tar/build.gradle
+new file mode 100644
+index 0000000..537b5a0
+--- /dev/null
++++ b/distribution/archives/linux-s390x-tar/build.gradle
+@@ -0,0 +1,2 @@
++// This file is intentionally blank. All configuration of the
++// export is done in the parent project.
+diff --git a/distribution/docker/build.gradle b/distribution/docker/build.gradle
+index 3b2d5df..8e4e07e 100644
+--- a/distribution/docker/build.gradle
++++ b/distribution/docker/build.gradle
+@@ -94,9 +94,15 @@ configurations {
+       attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
+     }
+   }
++  s390xDockerSource {
++    attributes {
++      attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE)
++    }
++  }
+   // Iron bank images require a tarball
+   aarch64DockerSourceTar
+   dockerSourceTar
++  s390xDockerSourceTar
+ 
+   log4jConfig
+   tini
+@@ -109,17 +115,23 @@ configurations {
+   metricbeat_fips_aarch64
+   metricbeat_x86_64
+   metricbeat_fips_x86_64
++  filebeat_s390x
++  filebeat_fips_s390x
++  metricbeat_s390x
++  metricbeat_fips_s390x
+   fips
+   fips_140_3
+ }
+ 
+-String tiniArch = Architecture.current() == Architecture.AARCH64 ? 'arm64' : 'amd64'
++String tiniArch = Architecture.current() == Architecture.AARCH64 ? 'arm64' : Architecture.current() == Architecture.S390X ? 's390x' : 'amd64'
+ 
+ dependencies {
+   aarch64DockerSource project(":distribution:archives:linux-aarch64-tar")
+   aarch64DockerSourceTar project(path: ":distribution:archives:linux-aarch64-tar", configuration: "default")
+   dockerSource project(":distribution:archives:linux-tar")
+   dockerSourceTar project(path: ":distribution:archives:linux-tar", configuration: "default")
++  s390xDockerSource project(":distribution:archives:linux-s390x-tar")
++  s390xDockerSourceTar project(path: ":distribution:archives:linux-s390x-tar", configuration: "default")
+   log4jConfig project(path: ":distribution", configuration: 'log4jConfig')
+   tini "krallin:tini:0.19.0:${tiniArch}"
+   allPlugins project(path: ':plugins', configuration: 'allPlugins')
+@@ -134,6 +146,10 @@ dependencies {
+ 
+   metricbeat_fips_aarch64 "beats:metricbeat-fips:${VersionProperties.elasticsearch}:linux-arm64@tar.gz"
+   metricbeat_fips_x86_64 "beats:metricbeat-fips:${VersionProperties.elasticsearch}:linux-x86_64@tar.gz"
++  filebeat_s390x "beats:filebeat:${VersionProperties.elasticsearch}:linux-s390x@tar.gz"
++  filebeat_fips_s390x "beats:filebeat-fips:${VersionProperties.elasticsearch}:linux-s390x@tar.gz"
++  metricbeat_s390x "beats:metricbeat:${VersionProperties.elasticsearch}:linux-s390x@tar.gz"
++  metricbeat_fips_s390x "beats:metricbeat-fips:${VersionProperties.elasticsearch}:linux-s390x@tar.gz"
+ 
+   // FIPS 140-2 libraries (-Ddocker.fips.version=140-2)
+   fips "org.bouncycastle:bc-fips:1.0.2.7"
+@@ -210,7 +226,7 @@ CopySpec dockerBuildContext(DockerVariant variant, String publicationContext = '
+ 
+ elasticsearch_distributions {
+   Architecture.values().each { eachArchitecture ->
+-    "docker_${eachArchitecture == Architecture.AARCH64 ? '_aarch64' : ''}" {
++    "docker_${eachArchitecture == Architecture.AARCH64 ? '_aarch64' : eachArchitecture == Architecture.S390X ? '_s390x' : ''}" {
+       architecture = eachArchitecture
+       type = InternalElasticsearchDistributionTypes.DOCKER
+       version = VersionProperties.getElasticsearch()
+@@ -344,12 +360,12 @@ void addTransformDockerContextTask(Architecture architecture, DockerBase base) {
+ 
+     // Since we replaced the remote URL in the Dockerfile, copy in the required file
+     if (base == DockerBase.IRON_BANK) {
+-      from(architecture == Architecture.AARCH64 ? configurations.aarch64DockerSourceTar : configurations.dockerSourceTar)
++      from(architecture == Architecture.AARCH64 ? configurations.aarch64DockerSourceTar : architecture == Architecture.S390X ? configurations.s390xDockerSourceTar : configurations.dockerSourceTar)
+       from(configurations.tini) {
+         rename { _ -> 'tini' }
+       }
+     } else {
+-      from(architecture == Architecture.AARCH64 ? configurations.aarch64DockerSource : configurations.dockerSource)
++      from(architecture == Architecture.AARCH64 ? configurations.aarch64DockerSource : architecture == Architecture.S390X ? configurations.s390xDockerSource : configurations.dockerSource)
+     }
+ 
+     dockerTemplateExpansions(variant).findAll { it.key != 'build_date' }.each { k, v ->
+diff --git a/distribution/docker/docker-s390x-export/build.gradle b/distribution/docker/docker-s390x-export/build.gradle
+new file mode 100644
+index 0000000..537b5a0
+--- /dev/null
++++ b/distribution/docker/docker-s390x-export/build.gradle
+@@ -0,0 +1,2 @@
++// This file is intentionally blank. All configuration of the
++// export is done in the parent project.
+diff --git a/distribution/docker/src/docker/dockerfiles/default/Dockerfile b/distribution/docker/src/docker/dockerfiles/default/Dockerfile
+index 7c6e9f8..2164ef3 100644
+--- a/distribution/docker/src/docker/dockerfiles/default/Dockerfile
++++ b/distribution/docker/src/docker/dockerfiles/default/Dockerfile
+@@ -29,7 +29,14 @@ def separateLayers = ['jdk', 'modules/x-pack-ml/platform/*/lib'] %>
+ 
+ FROM ${base_image} AS builder
+ 
+-RUN microdnf install -y findutils tar gzip
++RUN set -eux; \\
++    packages="findutils tar gzip"; \\
++    if [ "\$(uname -m)" = "s390x" ]; then \\
++        packages="\$packages make gcc"; \\
++    fi; \\
++    microdnf install -y \$packages; \\
++    microdnf clean all; \\
++    rm -rf /var/cache/dnf /var/cache/yum
+ 
+ # `tini` is a tiny but valid init for containers. This is used to cleanly
+ # control how ES and any child processes are shut down.
+@@ -42,6 +49,7 @@ RUN set -eux; \\
+     case "\$arch" in \\
+         aarch64) tini_bin='tini-arm64'; tini_sum='07952557df20bfd2a95f9bef198b445e006171969499a1d361bd9e6f8e5e0e81' ;; \\
+         x86_64)  tini_bin='tini-amd64'; tini_sum='93dcc18adc78c65a028a84799ecf8ad40c936fdfc5f2a57b1acda5a8117fa82c' ;; \\
++        s390x)   tini_bin='tini-s390x'; tini_sum='931b70a182af879ca249ae9de87ef68423121b38d235c78997fafc680ceab32d' ;; \\
+         *) echo >&2 "Unsupported architecture \$arch"; exit 1 ;; \\
+     esac ; \\
+     curl -f --retry 10 -S -L -o /tmp/tini https://github.com/krallin/tini/releases/download/v0.19.0/\${tini_bin}; \\
+@@ -100,6 +108,27 @@ RUN tar -zxf /tmp/elasticsearch.tar.gz --strip-components=1 && \\
+ COPY --chmod=664 config/elasticsearch.yml config/log4j2.properties config/
+ 
+ 
++# s390x native libraries must be rebuilt against the image glibc.
++RUN set -eux; \\
++    if [ "\$(uname -m)" = "s390x" ]; then \\
++        mkdir jansi_tmp && cd jansi_tmp && \\
++        curl --retry 10 -S -L -O https://github.com/fusesource/jansi/archive/refs/tags/jansi-2.4.3.tar.gz && \\
++        tar -zxf jansi-2.4.3.tar.gz --strip-components=1 && \\
++        make clean-native native OS_NAME=Linux OS_ARCH=s390x && \\
++        mkdir -p org/fusesource/jansi/internal/native/Linux/s390x && \\
++        cp target/native-Linux-s390x/libjansi.so org/fusesource/jansi/internal/native/Linux/s390x/ && \\
++        ../jdk/bin/jar uf ../lib/tools/ansi-console/jansi-2.4.3.jar org/fusesource/jansi/internal/native/Linux/s390x/libjansi.so && \\
++        cd ../ && rm -rf jansi_tmp; \\
++        mkdir zstd_tmp && cd zstd_tmp && \\
++        curl --retry 10 -S -L -O https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz && \\
++        tar -xzvf v1.5.7.tar.gz && \\
++        cd zstd-1.5.7 && \\
++        make -j\$(nproc) lib && \\
++        make DESTDIR=\$(pwd)/_build install && \\
++        mkdir -p ../../lib/platform/linux-s390x && cp _build/usr/local/lib/libzstd.so ../../lib/platform/linux-s390x/ && \\
++        cd ../../ && rm -rf zstd_tmp; \\
++    fi
++
+ ################################################################################
+ # Build stage 2 (the actual Elasticsearch image):
+ #
+@@ -113,7 +142,7 @@ COPY --chmod=664 config/elasticsearch.yml config/log4j2.properties config/
+ # certificates as soon as Red Hat publishes them, rather than only when the base image is next rebuilt.
+ RUN microdnf upgrade --setopt=tsflags=nodocs -y && \\
+     microdnf install --setopt=tsflags=nodocs -y \\
+-    nc shadow-utils tar zip unzip findutils procps-ng && \\
++    nmap-ncat shadow-utils tar zip unzip findutils procps-ng && \\
+     microdnf clean all
+ 
+ RUN groupadd -g 1000 elasticsearch && \\
+diff --git a/distribution/packages/build.gradle b/distribution/packages/build.gradle
+index 397f21d..5652cf9 100644
+--- a/distribution/packages/build.gradle
++++ b/distribution/packages/build.gradle
+@@ -337,6 +337,10 @@ tasks.register('buildAarch64Deb', Deb) {
+   configure(commonDebConfig('aarch64'))
+ }
+ 
++tasks.register('buildS390xDeb', Deb) {
++  configure(commonDebConfig('s390x'))
++}
++
+ tasks.register('buildDeb', Deb) {
+   configure(commonDebConfig('x64'))
+ }
+@@ -371,6 +375,10 @@ tasks.register('buildAarch64Rpm', Rpm) {
+   configure(commonRpmConfig('aarch64'))
+ }
+ 
++tasks.register('buildS390xRpm', Rpm) {
++  configure(commonRpmConfig('s390x'))
++}
++
+ tasks.register('buildRpm', Rpm) {
+   configure(commonRpmConfig('x64'))
+ }
+diff --git a/distribution/packages/s390x-deb/build.gradle b/distribution/packages/s390x-deb/build.gradle
+new file mode 100644
+index 0000000..537b5a0
+--- /dev/null
++++ b/distribution/packages/s390x-deb/build.gradle
+@@ -0,0 +1,2 @@
++// This file is intentionally blank. All configuration of the
++// export is done in the parent project.
+diff --git a/distribution/packages/s390x-rpm/build.gradle b/distribution/packages/s390x-rpm/build.gradle
+new file mode 100644
+index 0000000..537b5a0
+--- /dev/null
++++ b/distribution/packages/s390x-rpm/build.gradle
+@@ -0,0 +1,2 @@
++// This file is intentionally blank. All configuration of the
++// export is done in the parent project.
+diff --git a/gradle.properties b/gradle.properties
+index 7c781d8..8eca3ce 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -12,7 +12,7 @@ systemProp.org.gradle.warning.mode=fail
+ systemProp.jdk.tls.client.protocols=TLSv1.2
+ 
+ # java homes resolved by environment variables
+-org.gradle.java.installations.auto-detect=false
++#org.gradle.java.installations.auto-detect=false
+ 
+ # log some dependency verification info to console
+ org.gradle.dependency.verification.console=verbose
+@@ -22,3 +22,6 @@ org.gradle.java.installations.fromEnv=RUNTIME_JAVA_HOME
+ 
+ # if configuration cache enabled then enable parallel support too
+ org.gradle.configuration-cache.parallel=true
++org.gradle.java.installations.auto-detect=false
++org.gradle.java.installations.auto-download=false
++org.gradle.java.installations.fromEnv=RUNTIME_JAVA_HOME,JAVA_HOME,ES_JAVA_HOME
+diff --git a/gradle/verification-metadata.xml b/gradle/verification-metadata.xml
+index 6c6fcd2..600c3cb 100644
+--- a/gradle/verification-metadata.xml
++++ b/gradle/verification-metadata.xml
+@@ -39,6 +39,40 @@
+             <sha256 value="d083479ca927dce2f586f779373d895e8bf668c632505740279390384edf03fa" origin="Generated by Gradle"/>
+          </artifact>
+       </component>
++      <component group="adoptium_21" name="linux" version="21.0.10">
++         <artifact name="linux-21.0.10-aarch64.tar.gz">
++            <sha256 value="357fee29fb0d5c079f6730db98b28942df13a6eed426f6c61cd4ad703ab27b9a" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="linux-21.0.10-s390x.tar.gz">
++            <sha256 value="eabb069b59a2e6b9e9926d9c533186aabf1ff3b4af683d0a3620bb7c7d9770c0" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="linux-21.0.10-x64.tar.gz">
++            <sha256 value="ea3b9bd464d6dd253e9a7accf59f7ccd2a36e4aa69640b7251e3370caef896a4" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="adoptium_21" name="linux" version="21.0.8">
++         <artifact name="linux-21.0.8-s390x.tar.gz">
++            <sha256 value="a84e3cbf8bb5f8a313e06b790c7bc388687ba00262e981f5e33432ebd4d34356" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="adoptium_21" name="mac" version="21.0.10">
++         <artifact name="mac-21.0.10-aarch64.tar.gz">
++            <sha256 value="01ca390455216ca27bdddf8cfad51aaedb4f90e1e23aad9bfd9e90caaa2c5f1b" origin="Generated by Gradle"/>
++         </artifact>
++         <artifact name="mac-21.0.10-x64.tar.gz">
++            <sha256 value="7484d5d4cdb02fc17a842ab86ddac2524a0365066659c46b2e258c64152379cd" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="adoptium_21" name="windows" version="21.0.10">
++         <artifact name="windows-21.0.10-x64.zip">
++            <sha256 value="08cae782814f027f8b159d6b68823f0f87422eb475c1a0ea1abc7a4357aaf11f" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
++      <component group="adoptium_21" name="linux" version="21.0.13.1">
++         <artifact name="linux-21.0.13.1-s390x.tar.gz">
++            <sha256 value="cb4cc8f52538c9a0e2bccdab5ea5e7cb1b14c1731e752f1f764ccc376fcb2225" origin="Generated by Gradle"/>
++         </artifact>
++      </component>
+       <component group="adoptium_8" name="linux" version="8u302">
+          <artifact name="linux-8u302-aarch64.tar.gz">
+             <sha256 value="f287cdc2a688c2df247ea0d8bfe2863645b73848e4e5c35b02a8a3d2d6b69551" origin="Generated by Gradle"/>
+@@ -2533,6 +2567,9 @@
+          <artifact name="tini-0.19.0-arm64.jar">
+             <sha256 value="07952557df20bfd2a95f9bef198b445e006171969499a1d361bd9e6f8e5e0e81" origin="Generated by Gradle"/>
+          </artifact>
++         <artifact name="tini-0.19.0-s390x.jar">
++            <sha256 value="931b70a182af879ca249ae9de87ef68423121b38d235c78997fafc680ceab32d" origin="Generated by Gradle"/>
++         </artifact>
+       </component>
+       <component group="net.bytebuddy" name="byte-buddy" version="1.15.11">
+          <artifact name="byte-buddy-1.15.11.jar">
+diff --git a/libs/foreign-library/src/main/java/org/elasticsearch/foreign/LoaderHelper.java b/libs/foreign-library/src/main/java/org/elasticsearch/foreign/LoaderHelper.java
+index b0c5ffe..b54f86c 100644
+--- a/libs/foreign-library/src/main/java/org/elasticsearch/foreign/LoaderHelper.java
++++ b/libs/foreign-library/src/main/java/org/elasticsearch/foreign/LoaderHelper.java
+@@ -46,6 +46,8 @@ public class LoaderHelper {
+             arch = "x64";
+         } else if (archname.equals("aarch64")) {
+             arch = archname;
++        } else if (archname.equals("s390x")) {
++            arch = archname;
+         } else {
+             arch = "unsupported_arch[" + archname + "]";
+         }
+diff --git a/libs/foreign-library/src/main/java/org/elasticsearch/foreign/Platform.java b/libs/foreign-library/src/main/java/org/elasticsearch/foreign/Platform.java
+index 142cbe6..bb058c0 100644
+--- a/libs/foreign-library/src/main/java/org/elasticsearch/foreign/Platform.java
++++ b/libs/foreign-library/src/main/java/org/elasticsearch/foreign/Platform.java
+@@ -17,6 +17,7 @@ package org.elasticsearch.foreign;
+ public enum Platform {
+     LINUX_X64,
+     LINUX_AARCH64,
++    LINUX_S390X,
+     DARWIN_X64,
+     DARWIN_AARCH64,
+     WINDOWS_X64;
+@@ -55,13 +56,15 @@ public enum Platform {
+ 
+         boolean isX64 = archName.equals("amd64") || archName.equals("x86_64");
+         boolean isAarch64 = archName.equals("aarch64");
++        boolean isS390x = archName.equals("s390x");
+ 
+-        if (isX64 == false && isAarch64 == false) {
++        if (isX64 == false && isAarch64 == false && isS390x == false) {
+             throw new IllegalStateException("Unrecognized architecture: " + archName);
+         }
+ 
+         if (isLinux && isX64) return LINUX_X64;
+         if (isLinux && isAarch64) return LINUX_AARCH64;
++        if (isLinux && isS390x) return LINUX_S390X;
+         if (isDarwin && isX64) return DARWIN_X64;
+         if (isDarwin && isAarch64) return DARWIN_AARCH64;
+         if (isWindows && isX64) return WINDOWS_X64;
+diff --git a/libs/native/libraries/build.gradle b/libs/native/libraries/build.gradle
+index be63219..0f456fe 100644
+--- a/libs/native/libraries/build.gradle
++++ b/libs/native/libraries/build.gradle
+@@ -41,13 +41,20 @@ var zstdVersion = "1.5.7"
+ var vecVersion = "1.0.134"
+ var pqrsVersion = "0.2.0"
+ 
++boolean isS390xBuild = System.getProperty("os.arch") in ["s390", "s390x"]
+ repositories {
+   exclusiveContent {
+     forRepository {
+-      maven {
+-        url = "https://artifactory.elastic.dev/artifactory/elasticsearch-native"
+-        metadataSources {
+-          artifact()
++      if (isS390xBuild) {
++        flatDir {
++          dirs(System.getenv("S390X_ZSTD_DEP_DIR") ?: "${rootProject.projectDir}/../zstd-native-dep")
++        }
++      } else {
++        maven {
++          url = "https://artifactory.elastic.dev/artifactory/elasticsearch-native"
++          metadataSources {
++            artifact()
++          }
+         }
+       }
+     }
+@@ -68,11 +75,15 @@ dependencies {
+     transformSpec.getFrom().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.ZIP_TYPE);
+     transformSpec.getTo().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.DIRECTORY_TYPE);
+   });
+-  libs "org.elasticsearch:zstd:${zstdVersion}:darwin-aarch64"
+-  libs "org.elasticsearch:zstd:${zstdVersion}:darwin-x86-64"
+-  libs "org.elasticsearch:zstd:${zstdVersion}:linux-aarch64"
+-  libs "org.elasticsearch:zstd:${zstdVersion}:linux-x86-64"
+-  libs "org.elasticsearch:zstd:${zstdVersion}:windows-x86-64"
++  if (isS390xBuild) {
++    libs "org.elasticsearch:zstd:${zstdVersion}:linux-s390x"
++  } else {
++    libs "org.elasticsearch:zstd:${zstdVersion}:darwin-aarch64"
++    libs "org.elasticsearch:zstd:${zstdVersion}:darwin-x86-64"
++    libs "org.elasticsearch:zstd:${zstdVersion}:linux-aarch64"
++    libs "org.elasticsearch:zstd:${zstdVersion}:linux-x86-64"
++    libs "org.elasticsearch:zstd:${zstdVersion}:windows-x86-64"
++  }
+   // if testing locally, its assumed that the custom compiled binaries are copied to the correct directory
+   // See `simdvec/native/Makefile` for details on how to compile locally
+   if (System.getenv("LOCAL_VEC_BINARY_OS") == null){
+diff --git a/libs/native/src/main/java/org/elasticsearch/nativeaccess/LinuxNativeAccess.java b/libs/native/src/main/java/org/elasticsearch/nativeaccess/LinuxNativeAccess.java
+index 6169504..61c6f6d 100644
+--- a/libs/native/src/main/java/org/elasticsearch/nativeaccess/LinuxNativeAccess.java
++++ b/libs/native/src/main/java/org/elasticsearch/nativeaccess/LinuxNativeAccess.java
+@@ -83,7 +83,9 @@ public class LinuxNativeAccess extends PosixNativeAccess {
+             "amd64",
+             new Arch(0xC000003E, 0x3FFFFFFF, 57, 58, 59, 322, 317),
+             "aarch64",
+-            new Arch(0xC00000B7, 0xFFFFFFFF, 1079, 1071, 221, 281, 277)
++            new Arch(0xC00000B7, 0xFFFFFFFF, 1079, 1071, 221, 281, 277),
++            "s390x",
++            new Arch(0x80000016, 0x3FFFFFFF, 2, 190, 11, 354, 348)
+         );
+     }
+ 
+@@ -91,7 +93,7 @@ public class LinuxNativeAccess extends PosixNativeAccess {
+     private final Systemd systemd;
+ 
+     LinuxNativeAccess(NativeLibraryProvider libraryProvider) {
+-        super("Linux", libraryProvider, new PosixConstants(-1L, 9, 1, 8, 64, 144, 48, 64));
++        super("Linux", libraryProvider, new PosixConstants(-1L, 9, 1, 8, 64, 144, 48, (System.getProperty("os.arch").equals("s390x") ? 112 : 64)));
+         this.linuxLibc = libraryProvider.getLibrary(LinuxCLibrary.class);
+         String socketPath = System.getenv("NOTIFY_SOCKET");
+         if (socketPath == null) {
+diff --git a/server/src/main/java/org/elasticsearch/bootstrap/BootstrapChecks.java b/server/src/main/java/org/elasticsearch/bootstrap/BootstrapChecks.java
+index daaf1dc..f5edc15 100644
+--- a/server/src/main/java/org/elasticsearch/bootstrap/BootstrapChecks.java
++++ b/server/src/main/java/org/elasticsearch/bootstrap/BootstrapChecks.java
+@@ -223,10 +223,16 @@ final class BootstrapChecks {
+         checks.add(new OnOutOfMemoryErrorCheck());
+         checks.add(new EarlyAccessCheck());
+         checks.add(new DiscoveryConfiguredCheck());
+-        checks.add(new ByteOrderCheck());
++        if (isS390xBigEndian() == false) {
++            checks.add(new ByteOrderCheck());
++        }
+         return Collections.unmodifiableList(checks);
+     }
+ 
++    private static boolean isS390xBigEndian() {
++        return "s390x".equals(System.getProperty("os.arch")) && ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
++    }
++
+     static class HeapSizeCheck implements BootstrapCheck {
+ 
+         @Override
+diff --git a/server/src/main/java/org/elasticsearch/bootstrap/Spawner.java b/server/src/main/java/org/elasticsearch/bootstrap/Spawner.java
+index eb5edea..0e69081 100644
+--- a/server/src/main/java/org/elasticsearch/bootstrap/Spawner.java
++++ b/server/src/main/java/org/elasticsearch/bootstrap/Spawner.java
+@@ -141,6 +141,12 @@ final class Spawner implements Closeable {
+         // the only environment variable passes on the path to the temporary directory
+         pb.environment().clear();
+         pb.environment().put("TMPDIR", tmpPath.toString());
++        if ("s390x".equals(System.getProperty("os.arch"))) {
++            final Path libPath = spawnPath.getParent().resolve("../lib").normalize();
++            if (Files.isDirectory(libPath)) {
++                pb.environment().put("LD_LIBRARY_PATH", libPath.toString());
++            }
++        }
+ 
+         // the output stream of the process object corresponds to the daemon's stdin
+         return pb.start();
+diff --git a/server/src/main/java/org/elasticsearch/common/bytes/AbstractBytesReference.java b/server/src/main/java/org/elasticsearch/common/bytes/AbstractBytesReference.java
+index 1020106..9f75aaf 100644
+--- a/server/src/main/java/org/elasticsearch/common/bytes/AbstractBytesReference.java
++++ b/server/src/main/java/org/elasticsearch/common/bytes/AbstractBytesReference.java
+@@ -38,6 +38,18 @@ public abstract class AbstractBytesReference implements BytesReference {
+         return (get(index) & 0xFF) << 24 | (get(index + 1) & 0xFF) << 16 | (get(index + 2) & 0xFF) << 8 | get(index + 3) & 0xFF;
+     }
+ 
++    @Override
++    public long getLong(int index) {
++        return (long) (get(index) & 0xFF) << 56 | (long) (get(index + 1) & 0xFF) << 48 | (long) (get(index + 2) & 0xFF) << 40
++            | (long) (get(index + 3) & 0xFF) << 32 | (long) (get(index + 4) & 0xFF) << 24 | (get(index + 5) & 0xFF) << 16 | (get(index + 6)
++                & 0xFF) << 8 | get(index + 7) & 0xFF;
++    }
++
++    @Override
++    public double getDouble(int index) {
++        return Double.longBitsToDouble(getLong(index));
++    }
++
+     @Override
+     public int getIntLE(int index) {
+         return (get(index + 3) & 0xFF) << 24 | (get(index + 2) & 0xFF) << 16 | (get(index + 1) & 0xFF) << 8 | get(index) & 0xFF;
+diff --git a/server/src/main/java/org/elasticsearch/common/bytes/BytesArray.java b/server/src/main/java/org/elasticsearch/common/bytes/BytesArray.java
+index ab6a5a4..4cdedb3 100644
+--- a/server/src/main/java/org/elasticsearch/common/bytes/BytesArray.java
++++ b/server/src/main/java/org/elasticsearch/common/bytes/BytesArray.java
+@@ -145,6 +145,21 @@ public final class BytesArray extends AbstractBytesReference {
+         os.write(bytes, offset, length);
+     }
+ 
++    @Override
++    public int getInt(int index) {
++        return ByteUtils.readIntBE(bytes, offset + index);
++    }
++
++    @Override
++    public long getLong(int index) {
++        return ByteUtils.readLongBE(bytes, offset + index);
++    }
++
++    @Override
++    public double getDouble(int index) {
++        return ByteUtils.readDoubleBE(bytes, offset + index);
++    }
++
+     @Override
+     public int getIntLE(int index) {
+         return ByteUtils.readIntLE(bytes, offset + index);
+diff --git a/server/src/main/java/org/elasticsearch/common/bytes/BytesReference.java b/server/src/main/java/org/elasticsearch/common/bytes/BytesReference.java
+index 26df48f..e4274e7 100644
+--- a/server/src/main/java/org/elasticsearch/common/bytes/BytesReference.java
++++ b/server/src/main/java/org/elasticsearch/common/bytes/BytesReference.java
+@@ -125,6 +125,16 @@ public interface BytesReference extends Comparable<BytesReference>, ToXContentFr
+      */
+     int getInt(int index);
+ 
++    /**
++     * Returns the long read from the 8 bytes (BE) starting at the given index.
++     */
++    long getLong(int index);
++
++    /**
++     * Returns the double read from the 8 bytes (BE) starting at the given index.
++     */
++    double getDouble(int index);
++
+     /**
+      * Returns the integer read from the 4 bytes (LE) starting at the given index.
+      */
+diff --git a/server/src/main/java/org/elasticsearch/common/bytes/CompositeBytesReference.java b/server/src/main/java/org/elasticsearch/common/bytes/CompositeBytesReference.java
+index c356abe..61a4479 100644
+--- a/server/src/main/java/org/elasticsearch/common/bytes/CompositeBytesReference.java
++++ b/server/src/main/java/org/elasticsearch/common/bytes/CompositeBytesReference.java
+@@ -248,6 +248,42 @@ public final class CompositeBytesReference extends AbstractBytesReference {
+         return ramBytesUsed;
+     }
+ 
++    @Override
++    public int getInt(int index) {
++        int i = getOffsetIndex(index);
++        int idx = index - offsets[i];
++        int end = idx + 4;
++        BytesReference wholeIntLivesHere = references[i];
++        if (end <= wholeIntLivesHere.length()) {
++            return wholeIntLivesHere.getInt(idx);
++        }
++        return super.getInt(index);
++    }
++
++    @Override
++    public long getLong(int index) {
++        int i = getOffsetIndex(index);
++        int idx = index - offsets[i];
++        int end = idx + 8;
++        BytesReference wholeLongsLivesHere = references[i];
++        if (end <= wholeLongsLivesHere.length()) {
++            return wholeLongsLivesHere.getLong(idx);
++        }
++        return super.getLong(index);
++    }
++
++    @Override
++    public double getDouble(int index) {
++        int i = getOffsetIndex(index);
++        int idx = index - offsets[i];
++        int end = idx + 8;
++        BytesReference wholeDoublesLivesHere = references[i];
++        if (end <= wholeDoublesLivesHere.length()) {
++            return wholeDoublesLivesHere.getDouble(idx);
++        }
++        return super.getDouble(index);
++    }
++
+     @Override
+     public int getIntLE(int index) {
+         int i = getOffsetIndex(index);
+diff --git a/server/src/main/java/org/elasticsearch/common/bytes/ReleasableBytesReference.java b/server/src/main/java/org/elasticsearch/common/bytes/ReleasableBytesReference.java
+index 12897f9..0e68973 100644
+--- a/server/src/main/java/org/elasticsearch/common/bytes/ReleasableBytesReference.java
++++ b/server/src/main/java/org/elasticsearch/common/bytes/ReleasableBytesReference.java
+@@ -162,6 +162,18 @@ public final class ReleasableBytesReference implements RefCounted, Releasable, B
+         return delegate.getInt(index);
+     }
+ 
++    @Override
++    public long getLong(int index) {
++        assert hasReferences();
++        return delegate.getLong(index);
++    }
++
++    @Override
++    public double getDouble(int index) {
++        assert hasReferences();
++        return delegate.getDouble(index);
++    }
++
+     @Override
+     public int getIntLE(int index) {
+         assert hasReferences();
+diff --git a/server/src/main/java/org/elasticsearch/common/util/ByteUtils.java b/server/src/main/java/org/elasticsearch/common/util/ByteUtils.java
+index 72b3e65..7e34920 100644
+--- a/server/src/main/java/org/elasticsearch/common/util/ByteUtils.java
++++ b/server/src/main/java/org/elasticsearch/common/util/ByteUtils.java
+@@ -82,6 +82,16 @@ public enum ByteUtils {
+         return (long) BIG_ENDIAN_LONG.get(arr, offset);
+     }
+ 
++    /**
++     * Converts a byte array written in big endian format to a double.
++     *
++     * @param arr The byte array to read from in big endian layout
++     * @param offset The offset where in the array to read from
++     */
++    public static double readDoubleBE(byte[] arr, int offset) {
++        return Double.longBitsToDouble(readLongBE(arr, offset));
++    }
++
+     /**
+      * Converts an int to a byte array in little endian format.
+      *
+diff --git a/server/src/main/java/org/elasticsearch/common/util/ReleasableDoubleArray.java b/server/src/main/java/org/elasticsearch/common/util/ReleasableDoubleArray.java
+index ccfb6ee..2f9930e 100644
+--- a/server/src/main/java/org/elasticsearch/common/util/ReleasableDoubleArray.java
++++ b/server/src/main/java/org/elasticsearch/common/util/ReleasableDoubleArray.java
+@@ -15,9 +15,11 @@ import org.elasticsearch.common.io.stream.StreamInput;
+ import org.elasticsearch.common.io.stream.StreamOutput;
+ 
+ import java.io.IOException;
++import java.nio.ByteOrder;
+ 
+ class ReleasableDoubleArray implements DoubleArray {
+     private static final long SHALLOW_SIZE = RamUsageEstimator.shallowSizeOfInstance(ReleasableDoubleArray.class);
++    private static final boolean NATIVE_BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
+ 
+     private final ReleasableBytesReference ref;
+ 
+@@ -41,7 +43,8 @@ class ReleasableDoubleArray implements DoubleArray {
+             // We can't serialize messages longer than 2gb anyway
+             throw new ArrayIndexOutOfBoundsException();
+         }
+-        return ref.getDoubleLE((int) index * Long.BYTES);
++        int byteIndex = (int) index * Long.BYTES;
++        return NATIVE_BIG_ENDIAN ? ref.getDouble(byteIndex) : ref.getDoubleLE(byteIndex);
+     }
+ 
+     @Override
+diff --git a/server/src/main/java/org/elasticsearch/common/util/ReleasableIntArray.java b/server/src/main/java/org/elasticsearch/common/util/ReleasableIntArray.java
+index ea284c5..dfd8119 100644
+--- a/server/src/main/java/org/elasticsearch/common/util/ReleasableIntArray.java
++++ b/server/src/main/java/org/elasticsearch/common/util/ReleasableIntArray.java
+@@ -15,9 +15,11 @@ import org.elasticsearch.common.io.stream.StreamInput;
+ import org.elasticsearch.common.io.stream.StreamOutput;
+ 
+ import java.io.IOException;
++import java.nio.ByteOrder;
+ 
+ class ReleasableIntArray implements IntArray {
+     private static final long SHALLOW_SIZE = RamUsageEstimator.shallowSizeOfInstance(ReleasableIntArray.class);
++    private static final boolean NATIVE_BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
+ 
+     private final ReleasableBytesReference ref;
+ 
+@@ -41,7 +43,8 @@ class ReleasableIntArray implements IntArray {
+             // We can't serialize messages longer than 2gb anyway
+             throw new ArrayIndexOutOfBoundsException();
+         }
+-        return ref.getIntLE((int) index * 4);
++        int byteIndex = (int) index * 4;
++        return NATIVE_BIG_ENDIAN ? ref.getInt(byteIndex) : ref.getIntLE(byteIndex);
+     }
+ 
+     @Override
+diff --git a/server/src/main/java/org/elasticsearch/common/util/ReleasableLongArray.java b/server/src/main/java/org/elasticsearch/common/util/ReleasableLongArray.java
+index f6d82ce..4e6bde5 100644
+--- a/server/src/main/java/org/elasticsearch/common/util/ReleasableLongArray.java
++++ b/server/src/main/java/org/elasticsearch/common/util/ReleasableLongArray.java
+@@ -15,10 +15,12 @@ import org.elasticsearch.common.io.stream.StreamInput;
+ import org.elasticsearch.common.io.stream.StreamOutput;
+ 
+ import java.io.IOException;
++import java.nio.ByteOrder;
+ 
+ public class ReleasableLongArray implements LongArray {
+ 
+     private static final long SHALLOW_SIZE = RamUsageEstimator.shallowSizeOfInstance(ReleasableLongArray.class);
++    private static final boolean NATIVE_BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
+ 
+     private final ReleasableBytesReference ref;
+ 
+@@ -42,7 +44,8 @@ public class ReleasableLongArray implements LongArray {
+             // We can't serialize messages longer than 2gb anyway
+             throw new ArrayIndexOutOfBoundsException();
+         }
+-        return ref.getLongLE((int) index * Long.BYTES);
++        int byteIndex = (int) index * Long.BYTES;
++        return NATIVE_BIG_ENDIAN ? ref.getLong(byteIndex) : ref.getLongLE(byteIndex);
+     }
+ 
+     @Override
+diff --git a/server/src/test/java/org/elasticsearch/common/bytes/BytesArrayTests.java b/server/src/test/java/org/elasticsearch/common/bytes/BytesArrayTests.java
+index e067be6..98f08db 100644
+--- a/server/src/test/java/org/elasticsearch/common/bytes/BytesArrayTests.java
++++ b/server/src/test/java/org/elasticsearch/common/bytes/BytesArrayTests.java
+@@ -108,4 +108,47 @@ public class BytesArrayTests extends AbstractBytesReferenceTestCase {
+         assertThat(e.getMessage(), equalTo("Index 9 out of bounds for length 9"));
+     }
+ 
++    public void testGetInt() {
++        BytesReference ref = new BytesArray(new byte[] { 0x00, 0x01, 0x00, 0x12, 0x10, 0x12 }, 1, 5);
++        assertThat(ref.getInt(0), equalTo(0x01001210));
++        assertThat(ref.getInt(1), equalTo(0x00121012));
++        Exception e = expectThrows(ArrayIndexOutOfBoundsException.class, () -> ref.getIntLE(2));
++        assertThat(e.getMessage(), equalTo("Index 3 out of bounds for length 3"));
++        /*
++         * Wait. 3!? The array has length 6. Well, the var handle stuff
++         * for arrays just subtracts three - because that's one more than
++         * the number of bytes in an int. Get it? I'm not sure I do either....
++         */
++    }
++
++    public void testGetLong() {
++        // first 8 bytes = 888, second 8 bytes = Long.MAX_VALUE
++        // tag::noformat
++        byte[] array = new byte[] {
++            0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x3, 0x78,
++            0x7F, -0x1, -0x1, -0x1, -0x1, -0x1, -0x1, -0x1
++        };
++        // end::noformat
++        BytesReference ref = new BytesArray(array, 0, array.length);
++        assertThat(ref.getLong(0), equalTo(888L));
++        assertThat(ref.getLong(8), equalTo(Long.MAX_VALUE));
++        Exception e = expectThrows(ArrayIndexOutOfBoundsException.class, () -> ref.getLongLE(9));
++        assertThat(e.getMessage(), equalTo("Index 9 out of bounds for length 9"));
++    }
++
++    public void testGetDouble() {
++        // first 8 bytes = 1.2, second 8 bytes = 1.4
++        // tag::noformat
++        byte[] array = new byte[] {
++            0x3F, -0xD, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33,
++            0x3F, -0xA, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66
++        };
++        // end::noformat
++        BytesReference ref = new BytesArray(array, 0, array.length);
++        assertThat(ref.getDouble(0), equalTo(1.2));
++        assertThat(ref.getDouble(8), equalTo(1.4));
++        Exception e = expectThrows(ArrayIndexOutOfBoundsException.class, () -> ref.getDoubleLE(9));
++        assertThat(e.getMessage(), equalTo("Index 9 out of bounds for length 9"));
++    }
++
+ }
+diff --git a/server/src/test/java/org/elasticsearch/common/bytes/CompositeBytesReferenceTests.java b/server/src/test/java/org/elasticsearch/common/bytes/CompositeBytesReferenceTests.java
+index e6effbf..2851c69 100644
+--- a/server/src/test/java/org/elasticsearch/common/bytes/CompositeBytesReferenceTests.java
++++ b/server/src/test/java/org/elasticsearch/common/bytes/CompositeBytesReferenceTests.java
+@@ -230,4 +230,70 @@ public class CompositeBytesReferenceTests extends AbstractBytesReferenceTestCase
+         assertThat(comp.getLongLE(16), equalTo(512L));
+         expectThrows(IndexOutOfBoundsException.class, () -> comp.getLongLE(17));
+     }
++
++    public void testGetInt() {
++        BytesReference[] refs = new BytesReference[] {
++            new BytesArray(new byte[] { 0x04, 0x03, 0x02, 0x01 }),
++            new BytesArray(new byte[] { 0x00, 0x12, 0x10, 0x12 }) };
++        BytesReference comp = CompositeBytesReference.of(refs);
++        assertThat(comp.getInt(0), equalTo(0x04030201));
++        assertThat(comp.getInt(1), equalTo(0x03020100));
++        assertThat(comp.getInt(2), equalTo(0x02010012));
++        assertThat(comp.getInt(3), equalTo(0x01001210));
++        assertThat(comp.getInt(4), equalTo(0x00121012));
++        // The jvm can optimize throwing ArrayIndexOutOfBoundsException by reusing the same exception,
++        // but these reused exceptions have no message or stack trace. This sometimes happens when running this test case.
++        // We can assert the exception message if -XX:-OmitStackTraceInFastThrow is set in gradle test task.
++        expectThrows(ArrayIndexOutOfBoundsException.class, () -> comp.getInt(5));
++    }
++
++    public void testGetDouble() {
++        // first double = 1.2, second double = 1.4, third double = 1.6
++        // tag::noformat
++        byte[] data = new byte[] {
++            0x3F, -0xD, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33,
++            0x3F, -0xA, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
++            0x3F, -0x7, -0x67, -0x67, -0x67, -0x67, -0x67, -0x66};
++        // end::noformat
++
++        List<BytesReference> refs = new ArrayList<>();
++        int bytesPerChunk = randomFrom(4, 16);
++        for (int offset = 0; offset < data.length; offset += bytesPerChunk) {
++            int length = Math.min(bytesPerChunk, data.length - offset);
++            refs.add(new BytesArray(data, offset, length));
++        }
++        BytesReference comp = CompositeBytesReference.of(refs.toArray(BytesReference[]::new));
++        assertThat(comp.getDouble(0), equalTo(1.2));
++        assertThat(comp.getDouble(8), equalTo(1.4));
++        assertThat(comp.getDouble(16), equalTo(1.6));
++        // The jvm can optimize throwing ArrayIndexOutOfBoundsException by reusing the same exception,
++        // but these reused exceptions have no message or stack trace. This sometimes happens when running this test case.
++        // We can assert the exception message if -XX:-OmitStackTraceInFastThrow is set in gradle test task.
++        expectThrows(IndexOutOfBoundsException.class, () -> comp.getDouble(17));
++    }
++
++    public void testGetLong() {
++        // first long = 2, second long = 44, third long = 512
++        // tag::noformat
++        byte[] data = new byte[] {
++            0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x2,
++            0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x2C,
++            0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x2, 0x0};
++        // end::noformat
++
++        byte[] d = new byte[8];
++        ByteUtils.writeLongBE(2, d, 0);
++
++        List<BytesReference> refs = new ArrayList<>();
++        int bytesPerChunk = randomFrom(4, 16);
++        for (int offset = 0; offset < data.length; offset += bytesPerChunk) {
++            int length = Math.min(bytesPerChunk, data.length - offset);
++            refs.add(new BytesArray(data, offset, length));
++        }
++        BytesReference comp = CompositeBytesReference.of(refs.toArray(BytesReference[]::new));
++        assertThat(comp.getLong(0), equalTo(2L));
++        assertThat(comp.getLong(8), equalTo(44L));
++        assertThat(comp.getLong(16), equalTo(512L));
++        expectThrows(IndexOutOfBoundsException.class, () -> comp.getLong(17));
++    }
+ }
+diff --git a/settings.gradle b/settings.gradle
+index 035f27a..3139e43 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -79,11 +79,13 @@ List projects = [
+   'distribution:archives:darwin-tar',
+   'distribution:archives:darwin-aarch64-tar',
+   'distribution:archives:linux-aarch64-tar',
++  'distribution:archives:linux-s390x-tar',
+   'distribution:archives:linux-tar',
+   'distribution:docker',
+   'distribution:docker:cloud-ess-docker-export',
+   'distribution:docker:cloud-ess-docker-aarch64-export',
+   'distribution:docker:docker-aarch64-export',
++  'distribution:docker:docker-s390x-export',
+   'distribution:docker:docker-export',
+   'distribution:docker:ironbank-docker-aarch64-export',
+   'distribution:docker:ironbank-docker-export',
+@@ -92,8 +94,10 @@ List projects = [
+   'distribution:docker:cloud-ess-fips-docker-export',
+   'distribution:docker:cloud-ess-fips-docker-aarch64-export',
+   'distribution:packages:aarch64-deb',
++  'distribution:packages:s390x-deb',
+   'distribution:packages:deb',
+   'distribution:packages:aarch64-rpm',
++  'distribution:packages:s390x-rpm',
+   'distribution:packages:rpm',
+   'distribution:bwc:major1',
+   'distribution:bwc:major2',
+diff --git a/x-pack/plugin/core/src/main/java/org/elasticsearch/xpack/core/XPackSettings.java b/x-pack/plugin/core/src/main/java/org/elasticsearch/xpack/core/XPackSettings.java
+index 84cfdf8..1575bba 100644
+--- a/x-pack/plugin/core/src/main/java/org/elasticsearch/xpack/core/XPackSettings.java
++++ b/x-pack/plugin/core/src/main/java/org/elasticsearch/xpack/core/XPackSettings.java
+@@ -83,7 +83,7 @@ public class XPackSettings {
+     /** Setting for enabling or disabling graph. Defaults to true. */
+     public static final Setting<Boolean> GRAPH_ENABLED = Setting.boolSetting("xpack.graph.enabled", true, Setting.Property.NodeScope);
+ 
+-    public static final Set<String> ML_NATIVE_CODE_PLATFORMS = Set.of("darwin-aarch64", "linux-aarch64", "linux-x86_64", "windows-x86_64");
++    public static final Set<String> ML_NATIVE_CODE_PLATFORMS = Set.of("darwin-aarch64", "linux-aarch64", "linux-s390x", "linux-x86_64", "windows-x86_64");
+ 
+     /** Setting for enabling or disabling machine learning. Defaults to true on platforms that have the ML native code available. */
+     public static final Setting<Boolean> MACHINE_LEARNING_ENABLED = Setting.boolSetting(
+diff --git a/x-pack/plugin/esql-datasource-parquet-rs/src/main/java/org/elasticsearch/xpack/esql/datasource/parquet/parquetrs/NativeLibLoader.java b/x-pack/plugin/esql-datasource-parquet-rs/src/main/java/org/elasticsearch/xpack/esql/datasource/parquet/parquetrs/NativeLibLoader.java
+index 5d7f38f..807ab22 100644
+--- a/x-pack/plugin/esql-datasource-parquet-rs/src/main/java/org/elasticsearch/xpack/esql/datasource/parquet/parquetrs/NativeLibLoader.java
++++ b/x-pack/plugin/esql-datasource-parquet-rs/src/main/java/org/elasticsearch/xpack/esql/datasource/parquet/parquetrs/NativeLibLoader.java
+@@ -81,6 +81,10 @@ final class NativeLibLoader {
+             platform = os.contains("mac") ? "aarch64-apple-darwin" : "aarch64-unknown-linux-gnu";
+         } else if (arch.contains("amd64") || arch.contains("x86_64")) {
+             platform = os.contains("mac") ? "x86_64-apple-darwin" : "x86_64-unknown-linux-gnu";
++        } else if (arch.contains("s390x") && os.contains("linux")) {
++            // No prebuilt library is published for s390x; it must be built locally (NATIVE_BUILD=local) and is then found
++            // under /platform/ by the snapshot-build lookup below.
++            platform = "s390x-unknown-linux-gnu";
+         } else {
+             throw new UnsupportedOperationException("Unsupported architecture: " + arch);
+         }
+diff --git a/x-pack/plugin/esql-datasource-parquet/build.gradle b/x-pack/plugin/esql-datasource-parquet/build.gradle
+index 1c7fc3e..fc7bc8b 100644
+--- a/x-pack/plugin/esql-datasource-parquet/build.gradle
++++ b/x-pack/plugin/esql-datasource-parquet/build.gradle
+@@ -65,8 +65,10 @@ dependencies {
+   // factory now routes zstd through PanamaZstd (Panama FFI binding) on both code paths.
+   compileOnly "io.airlift:aircompressor:${versions.aircompressor}"
+   compileOnly "org.xerial.snappy:snappy-java:${versions.snappyJava}"
++  compileOnly project(':libs:lz4')
+ 
+   testImplementation project(':test:framework')
++  testImplementation project(':libs:lz4')
+   testImplementation(testArtifact(project(xpackModule('core'))))
+   testImplementation project(xpackModule('esql:qa:testFixtures'))
+ }
+diff --git a/x-pack/plugin/esql-datasource-parquet/src/main/java/org/elasticsearch/xpack/esql/datasource/parquet/PlainCompressionCodecFactory.java b/x-pack/plugin/esql-datasource-parquet/src/main/java/org/elasticsearch/xpack/esql/datasource/parquet/PlainCompressionCodecFactory.java
+index 61d51f0..42b1be5 100644
+--- a/x-pack/plugin/esql-datasource-parquet/src/main/java/org/elasticsearch/xpack/esql/datasource/parquet/PlainCompressionCodecFactory.java
++++ b/x-pack/plugin/esql-datasource-parquet/src/main/java/org/elasticsearch/xpack/esql/datasource/parquet/PlainCompressionCodecFactory.java
+@@ -17,12 +17,15 @@ import org.apache.parquet.hadoop.metadata.CompressionCodecName;
+ import org.elasticsearch.common.CheckedSupplier;
+ import org.elasticsearch.common.util.LazyInitializable;
+ import org.elasticsearch.compute.data.UninitializedArrays;
++import org.elasticsearch.lz4.ESLZ4Compressor;
++import org.elasticsearch.lz4.ESLZ4Decompressor;
+ import org.elasticsearch.xpack.esql.datasource.compress.PanamaZstd;
+ import org.xerial.snappy.Snappy;
+ 
+ import java.io.ByteArrayOutputStream;
+ import java.io.IOException;
+ import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
+ import java.util.EnumMap;
+ import java.util.Map;
+ import java.util.zip.GZIPInputStream;
+@@ -86,6 +89,8 @@ import java.util.zip.GZIPOutputStream;
+  */
+ public final class PlainCompressionCodecFactory implements CompressionCodecFactory {
+ 
++    private static final boolean NATIVE_BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
++
+     private final Map<CompressionCodecName, LazyInitializable<BytesInputDecompressor, RuntimeException>> decompressors;
+     private final Map<CompressionCodecName, LazyInitializable<BytesInputCompressor, RuntimeException>> compressors;
+ 
+@@ -354,18 +359,26 @@ public final class PlainCompressionCodecFactory implements CompressionCodecFacto
+      * direct {@code ByteBuffer}s, so no fallback is needed.
+      */
+     private static class Lz4RawBytesDecompressor implements BytesInputDecompressor {
+-        private final Lz4Decompressor lz4 = new Lz4Decompressor();
++        private final Lz4Decompressor lz4 = NATIVE_BIG_ENDIAN ? null : new Lz4Decompressor();
+ 
+         @Override
+         public BytesInput decompress(BytesInput bytes, int decompressedSize) throws IOException {
+             byte[] in = bytes.toByteArray();
+             byte[] out = UninitializedArrays.newByteArray(decompressedSize);
+-            lz4.decompress(in, 0, in.length, out, 0, decompressedSize);
++            if (NATIVE_BIG_ENDIAN) {
++                ESLZ4Decompressor.INSTANCE.decompress(in, 0, out, 0, decompressedSize);
++            } else {
++                lz4.decompress(in, 0, in.length, out, 0, decompressedSize);
++            }
+             return BytesInput.from(out);
+         }
+ 
+         @Override
+         public void decompress(ByteBuffer input, int compressedSize, ByteBuffer output, int decompressedSize) throws IOException {
++            if (NATIVE_BIG_ENDIAN) {
++                decompressViaHeapCopy(this, input, compressedSize, output, decompressedSize);
++                return;
++            }
+             int origLimit = input.limit();
+             int origPos = input.position();
+             input.limit(origPos + compressedSize);
+@@ -410,7 +423,7 @@ public final class PlainCompressionCodecFactory implements CompressionCodecFacto
+      * deprecated codec itself. No entry is registered in the compressors map.
+      */
+     private static class Lz4HadoopFramedBytesDecompressor implements BytesInputDecompressor {
+-        private final Lz4Decompressor lz4 = new Lz4Decompressor();
++        private final Lz4Decompressor lz4 = NATIVE_BIG_ENDIAN ? null : new Lz4Decompressor();
+ 
+         @Override
+         public BytesInput decompress(BytesInput bytes, int decompressedSize) throws IOException {
+@@ -427,7 +440,7 @@ public final class PlainCompressionCodecFactory implements CompressionCodecFacto
+             // direct-buffer fast path when both buffers are off-heap and avoiding any extra copy of
+             // the compressed payload regardless of buffer kind. The byte-array fallback is reserved
+             // for inputs that are neither direct nor heap-backed (rare).
+-            if (input.hasArray() == false && input.isDirect() == false) {
++            if (NATIVE_BIG_ENDIAN || (input.hasArray() == false && input.isDirect() == false)) {
+                 decompressViaHeapCopy(this, input, compressedSize, output, decompressedSize);
+                 return;
+             }
+@@ -563,8 +576,18 @@ public final class PlainCompressionCodecFactory implements CompressionCodecFacto
+                     }
+                     int written;
+                     try {
+-                        written = lz4.decompress(in, inPos, subCompressedLen, out, outOff + outWritten, outerEnd - outWritten);
+-                    } catch (MalformedInputException e) {
++                        if (NATIVE_BIG_ENDIAN) {
++                            // aircompressor is little-endian only; the ES LZ4 port needs the exact decoded size of the sub-block.
++                            // The Hadoop frame does not store it, so derive it by walking the LZ4 sequences.
++                            written = lz4BlockDecodedLength(in, inPos, subCompressedLen);
++                            if (written > outerEnd - outWritten) {
++                                throw new IllegalArgumentException("sub-block decodes to more bytes than the outer block declares");
++                            }
++                            ESLZ4Decompressor.INSTANCE.decompress(in, inPos, out, outOff + outWritten, written);
++                        } else {
++                            written = lz4.decompress(in, inPos, subCompressedLen, out, outOff + outWritten, outerEnd - outWritten);
++                        }
++                    } catch (RuntimeException e) {
+                         throw new IOException("Hadoop-framed LZ4: malformed sub-block at output offset " + outWritten, e);
+                     }
+                     if (written <= 0) {
+@@ -584,6 +607,60 @@ public final class PlainCompressionCodecFactory implements CompressionCodecFacto
+             }
+         }
+ 
++        /**
++         * Returns the number of bytes the LZ4 block stored in {@code [off, off + len)} decompresses to, without decompressing it.
++         */
++        private static int lz4BlockDecodedLength(byte[] b, int off, int len) {
++            int end = off + len;
++            int pos = off;
++            long total = 0;
++            while (true) {
++                if (pos >= end) {
++                    throw new IllegalArgumentException("truncated LZ4 block");
++                }
++                int token = b[pos++] & 0xFF;
++                long literals = token >>> 4;
++                if (literals == 15) {
++                    int extra;
++                    do {
++                        if (pos >= end) {
++                            throw new IllegalArgumentException("truncated LZ4 literal length");
++                        }
++                        extra = b[pos++] & 0xFF;
++                        literals += extra;
++                    } while (extra == 255);
++                }
++                if (literals > end - pos) {
++                    throw new IllegalArgumentException("LZ4 literal run overruns the block");
++                }
++                pos += (int) literals;
++                total += literals;
++                if (pos == end) {
++                    break;
++                }
++                if (end - pos < 2) {
++                    throw new IllegalArgumentException("truncated LZ4 match offset");
++                }
++                pos += 2;
++                long match = token & 0x0F;
++                if (match == 15) {
++                    int extra;
++                    do {
++                        if (pos >= end) {
++                            throw new IllegalArgumentException("truncated LZ4 match length");
++                        }
++                        extra = b[pos++] & 0xFF;
++                        match += extra;
++                    } while (extra == 255);
++                }
++                total += match + 4;
++                if (total > Integer.MAX_VALUE) {
++                    throw new IllegalArgumentException("LZ4 block decodes to more than 2GB");
++                }
++            }
++            return (int) total;
++        }
++
+         private static int readIntBE(byte[] buf, int off) {
+             return ((buf[off] & 0xFF) << 24) | ((buf[off + 1] & 0xFF) << 16) | ((buf[off + 2] & 0xFF) << 8) | (buf[off + 3] & 0xFF);
+         }
+@@ -682,13 +759,17 @@ public final class PlainCompressionCodecFactory implements CompressionCodecFacto
+     }
+ 
+     private static class Lz4RawBytesCompressor implements BytesInputCompressor {
+-        private final Lz4Compressor lz4 = new Lz4Compressor();
++        private final Lz4Compressor lz4 = NATIVE_BIG_ENDIAN ? null : new Lz4Compressor();
+ 
+         @Override
+         public BytesInput compress(BytesInput bytes) throws IOException {
+             byte[] in = bytes.toByteArray();
+-            byte[] out = UninitializedArrays.newByteArray(lz4.maxCompressedLength(in.length));
+-            int compressedLen = lz4.compress(in, 0, in.length, out, 0, out.length);
++            byte[] out = UninitializedArrays.newByteArray(
++                NATIVE_BIG_ENDIAN ? ESLZ4Compressor.INSTANCE.maxCompressedLength(in.length) : lz4.maxCompressedLength(in.length)
++            );
++            int compressedLen = NATIVE_BIG_ENDIAN
++                ? ESLZ4Compressor.INSTANCE.compress(in, 0, in.length, out, 0, out.length)
++                : lz4.compress(in, 0, in.length, out, 0, out.length);
+             return BytesInput.from(out, 0, compressedLen);
+         }
+ 
+diff --git a/x-pack/plugin/esql-datasource-parquet/src/test/java/org/elasticsearch/xpack/esql/datasource/parquet/LegacyLz4HadoopFramedCodecFactory.java b/x-pack/plugin/esql-datasource-parquet/src/test/java/org/elasticsearch/xpack/esql/datasource/parquet/LegacyLz4HadoopFramedCodecFactory.java
+index 65a1f9a..9dbcf78 100644
+--- a/x-pack/plugin/esql-datasource-parquet/src/test/java/org/elasticsearch/xpack/esql/datasource/parquet/LegacyLz4HadoopFramedCodecFactory.java
++++ b/x-pack/plugin/esql-datasource-parquet/src/test/java/org/elasticsearch/xpack/esql/datasource/parquet/LegacyLz4HadoopFramedCodecFactory.java
+@@ -12,8 +12,11 @@ import io.airlift.compress.lz4.Lz4Compressor;
+ import org.apache.parquet.bytes.BytesInput;
+ import org.apache.parquet.compression.CompressionCodecFactory;
+ import org.apache.parquet.hadoop.metadata.CompressionCodecName;
++import org.elasticsearch.lz4.ESLZ4Compressor;
+ 
+ import java.io.IOException;
++import java.nio.ByteOrder;
++import java.util.Arrays;
+ 
+ /**
+  * Test-only codec factory that adds a writer for the deprecated Hadoop-framed
+@@ -60,6 +63,24 @@ final class LegacyLz4HadoopFramedCodecFactory implements CompressionCodecFactory
+         this.legacyLz4Compressor = new HadoopFramedLz4Compressor();
+     }
+ 
++    /**
++     * Compresses {@code in[off, off + len)} into a raw LZ4 block. aircompressor needs little-endian {@code Unsafe} access and cannot
++     * initialize on big-endian JVMs, so those use the ES LZ4 port, which produces the same block format.
++     */
++    static byte[] compressLz4Block(byte[] in, int off, int len) {
++        byte[] buf;
++        int compressedLen;
++        if (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN) {
++            buf = new byte[ESLZ4Compressor.INSTANCE.maxCompressedLength(len)];
++            compressedLen = ESLZ4Compressor.INSTANCE.compress(in, off, len, buf, 0, buf.length);
++        } else {
++            Lz4Compressor lz4 = new Lz4Compressor();
++            buf = new byte[lz4.maxCompressedLength(len)];
++            compressedLen = lz4.compress(in, off, len, buf, 0, buf.length);
++        }
++        return Arrays.copyOf(buf, compressedLen);
++    }
++
+     /**
+      * Returns the codec factory that parquet writers should use to produce a fixture for the
+      * given {@code codec}. Centralizes the “LZ4 needs the test compressor, everything else uses
+@@ -92,14 +113,12 @@ final class LegacyLz4HadoopFramedCodecFactory implements CompressionCodecFactory
+      * Production code intentionally never emits this format.
+      */
+     private static final class HadoopFramedLz4Compressor implements BytesInputCompressor {
+-        private final Lz4Compressor lz4 = new Lz4Compressor();
+-
+         @Override
+         public BytesInput compress(BytesInput bytes) throws IOException {
+             byte[] in = bytes.toByteArray();
+             int uncompressedLen = in.length;
+-            byte[] rawCompressed = new byte[lz4.maxCompressedLength(uncompressedLen)];
+-            int compressedLen = lz4.compress(in, 0, uncompressedLen, rawCompressed, 0, rawCompressed.length);
++            byte[] rawCompressed = compressLz4Block(in, 0, uncompressedLen);
++            int compressedLen = rawCompressed.length;
+ 
+             byte[] framed = new byte[4 + 4 + compressedLen];
+             writeIntBE(framed, 0, uncompressedLen);
+diff --git a/x-pack/plugin/esql-datasource-parquet/src/test/java/org/elasticsearch/xpack/esql/datasource/parquet/PlainCompressionCodecFactoryTests.java b/x-pack/plugin/esql-datasource-parquet/src/test/java/org/elasticsearch/xpack/esql/datasource/parquet/PlainCompressionCodecFactoryTests.java
+index 8e966b3..8a30a14 100644
+--- a/x-pack/plugin/esql-datasource-parquet/src/test/java/org/elasticsearch/xpack/esql/datasource/parquet/PlainCompressionCodecFactoryTests.java
++++ b/x-pack/plugin/esql-datasource-parquet/src/test/java/org/elasticsearch/xpack/esql/datasource/parquet/PlainCompressionCodecFactoryTests.java
+@@ -7,8 +7,6 @@
+ 
+ package org.elasticsearch.xpack.esql.datasource.parquet;
+ 
+-import io.airlift.compress.lz4.Lz4Compressor;
+-
+ import org.apache.parquet.bytes.BytesInput;
+ import org.apache.parquet.compression.CompressionCodecFactory.BytesInputCompressor;
+ import org.apache.parquet.compression.CompressionCodecFactory.BytesInputDecompressor;
+@@ -251,16 +249,12 @@ public class PlainCompressionCodecFactoryTests extends ESTestCase {
+      * sub-block loop on hand-crafted inputs that the simpler test compressor would never emit.
+      */
+     private static byte[] buildMultiSubBlockFrame(byte[][] parts) throws IOException {
+-        Lz4Compressor lz4 = new Lz4Compressor();
+         int totalUncompressed = 0;
+         byte[][] compressed = new byte[parts.length][];
+         for (int i = 0; i < parts.length; i++) {
+             byte[] part = parts[i];
+             totalUncompressed += part.length;
+-            byte[] buf = new byte[lz4.maxCompressedLength(part.length)];
+-            int len = lz4.compress(part, 0, part.length, buf, 0, buf.length);
+-            compressed[i] = new byte[len];
+-            System.arraycopy(buf, 0, compressed[i], 0, len);
++            compressed[i] = LegacyLz4HadoopFramedCodecFactory.compressLz4Block(part, 0, part.length);
+         }
+         int frameLen = 4;
+         for (byte[] c : compressed) {
+diff --git a/x-pack/plugin/esql-datasource-snappy/src/main/java/org/elasticsearch/xpack/esql/datasource/snappy/SnappyDecompressionCodec.java b/x-pack/plugin/esql-datasource-snappy/src/main/java/org/elasticsearch/xpack/esql/datasource/snappy/SnappyDecompressionCodec.java
+index a7469ef..e19f3f4 100644
+--- a/x-pack/plugin/esql-datasource-snappy/src/main/java/org/elasticsearch/xpack/esql/datasource/snappy/SnappyDecompressionCodec.java
++++ b/x-pack/plugin/esql-datasource-snappy/src/main/java/org/elasticsearch/xpack/esql/datasource/snappy/SnappyDecompressionCodec.java
+@@ -13,13 +13,17 @@ import io.airlift.compress.snappy.SnappyHadoopStreams;
+ import org.elasticsearch.common.Strings;
+ import org.elasticsearch.core.IOUtils;
+ import org.elasticsearch.xpack.esql.datasources.spi.DecompressionCodec;
++import org.xerial.snappy.Snappy;
+ import org.xerial.snappy.SnappyFramedInputStream;
+ 
++import java.io.EOFException;
+ import java.io.FilterInputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
+ import java.io.PushbackInputStream;
++import java.nio.ByteOrder;
+ import java.util.List;
++import java.util.Objects;
+ 
+ /**
+  * Snappy decompression codec for compound extensions like {@code .csv.snappy} or {@code .ndjson.snappy}.
+@@ -63,6 +67,8 @@ public class SnappyDecompressionCodec implements DecompressionCodec {
+     /** Stateless factory; reused across calls to avoid per-decompress allocation. */
+     private static final SnappyHadoopStreams HADOOP_STREAMS = new SnappyHadoopStreams();
+ 
++    private static final boolean NATIVE_BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
++
+     @Override
+     public String name() {
+         return "snappy";
+@@ -88,7 +94,7 @@ public class SnappyDecompressionCodec implements DecompressionCodec {
+             pushback.unread(first);
+             return switch (first) {
+                 case XERIAL_MAGIC_FIRST_BYTE -> new SnappyFramedInputStream(pushback, /* verifyCrc32c= */ true);
+-                case HADOOP_FIRST_BYTE -> new HadoopErrorTranslatingStream(HADOOP_STREAMS.createInputStream(pushback));
++                case HADOOP_FIRST_BYTE -> new HadoopErrorTranslatingStream(createHadoopInputStream(pushback));
+                 default -> throw new IOException(
+                     Strings.format(
+                         "unrecognized snappy stream framing (first byte 0x%02x); expected xerial framed snappy "
+@@ -104,6 +110,138 @@ public class SnappyDecompressionCodec implements DecompressionCodec {
+         }
+     }
+ 
++    /**
++     * aircompressor's Hadoop snappy reader relies on little-endian {@code Unsafe} access and cannot initialize on big-endian JVMs,
++     * so those decode the Hadoop framing here and hand each chunk to snappy-java.
++     */
++    private static InputStream createHadoopInputStream(InputStream in) {
++        return NATIVE_BIG_ENDIAN ? new BigEndianHadoopSnappyInputStream(in) : HADOOP_STREAMS.createInputStream(in);
++    }
++
++    /**
++     * Reads Hadoop snappy framing: a sequence of outer blocks, each {@code [uncompressed length: int32 BE]} followed by one or more
++     * chunks {@code [compressed length: int32 BE][raw snappy block]} until the declared uncompressed length is reached. Corrupt input
++     * is reported with aircompressor's {@link MalformedInputException} so that {@link HadoopErrorTranslatingStream} and its callers
++     * see the same failure contract on every platform.
++     */
++    private static final class BigEndianHadoopSnappyInputStream extends InputStream {
++        private final InputStream in;
++        private final byte[] header = new byte[4];
++        private byte[] block = new byte[0];
++        private int blockPos;
++        private int blockLen;
++        /** Uncompressed bytes still expected for the current outer block. */
++        private int outerRemaining;
++        private long inputOffset;
++        private boolean eof;
++
++        BigEndianHadoopSnappyInputStream(InputStream in) {
++            this.in = in;
++        }
++
++        @Override
++        public int read() throws IOException {
++            if (blockPos == blockLen && fill() == false) {
++                return -1;
++            }
++            return block[blockPos++] & 0xFF;
++        }
++
++        @Override
++        public int read(byte[] b, int off, int len) throws IOException {
++            Objects.checkFromIndexSize(off, len, b.length);
++            if (len == 0) {
++                return 0;
++            }
++            if (blockPos == blockLen && fill() == false) {
++                return -1;
++            }
++            int n = Math.min(len, blockLen - blockPos);
++            System.arraycopy(block, blockPos, b, off, n);
++            blockPos += n;
++            return n;
++        }
++
++        @Override
++        public int available() {
++            return blockLen - blockPos;
++        }
++
++        @Override
++        public void close() throws IOException {
++            in.close();
++        }
++
++        /** Decodes the next non-empty chunk into {@code block}. Returns false at a clean end of stream. */
++        private boolean fill() throws IOException {
++            while (eof == false) {
++                if (outerRemaining == 0) {
++                    long headerOffset = inputOffset;
++                    int n = in.readNBytes(header, 0, 4);
++                    if (n == 0) {
++                        eof = true;
++                        break;
++                    }
++                    if (n < 4) {
++                        throw new EOFException("truncated Hadoop-snappy stream: incomplete block header at offset " + headerOffset);
++                    }
++                    inputOffset += 4;
++                    int outerLen = readIntBE(header);
++                    if (outerLen < 0) {
++                        throw new MalformedInputException(headerOffset, "invalid uncompressed block length " + outerLen);
++                    }
++                    outerRemaining = outerLen;
++                    continue;
++                }
++                long chunkOffset = inputOffset;
++                if (in.readNBytes(header, 0, 4) < 4) {
++                    throw new EOFException("truncated Hadoop-snappy stream: incomplete chunk header at offset " + chunkOffset);
++                }
++                inputOffset += 4;
++                int compressedLen = readIntBE(header);
++                // snappy expands incompressible data by at most about 1/6 plus a small constant
++                long maxCompressedLen = 32L + outerRemaining + outerRemaining / 6;
++                if (compressedLen <= 0 || compressedLen > maxCompressedLen) {
++                    throw new MalformedInputException(chunkOffset, "invalid compressed chunk length " + compressedLen);
++                }
++                byte[] chunk = in.readNBytes(compressedLen);
++                if (chunk.length < compressedLen) {
++                    throw new EOFException("truncated Hadoop-snappy stream: chunk at offset " + chunkOffset + " is incomplete");
++                }
++                inputOffset += compressedLen;
++                try {
++                    int uncompressedLen = Snappy.uncompressedLength(chunk, 0, chunk.length);
++                    if (uncompressedLen < 0 || uncompressedLen > outerRemaining) {
++                        throw new MalformedInputException(
++                            chunkOffset,
++                            "chunk uncompressed length " + uncompressedLen + " exceeds the remaining block length " + outerRemaining
++                        );
++                    }
++                    if (block.length < uncompressedLen) {
++                        block = new byte[uncompressedLen];
++                    }
++                    int decoded = Snappy.uncompress(chunk, 0, chunk.length, block, 0);
++                    if (decoded != uncompressedLen) {
++                        throw new MalformedInputException(chunkOffset, "chunk decoded to " + decoded + " bytes, expected " + uncompressedLen);
++                    }
++                    blockPos = 0;
++                    blockLen = decoded;
++                    outerRemaining -= decoded;
++                } catch (IOException e) {
++                    throw new MalformedInputException(chunkOffset, e.getMessage());
++                }
++                if (blockLen > 0) {
++                    return true;
++                }
++            }
++            return false;
++        }
++
++        private static int readIntBE(byte[] h) {
++            return ((h[0] & 0xFF) << 24) | ((h[1] & 0xFF) << 16) | ((h[2] & 0xFF) << 8) | (h[3] & 0xFF);
++        }
++    }
++
+     /**
+      * Translates aircompressor's {@link MalformedInputException} (an unchecked
+      * {@link RuntimeException}) thrown during reads into {@link IOException}, matching the
+diff --git a/x-pack/plugin/esql-datasource-snappy/src/test/java/org/elasticsearch/xpack/esql/datasource/snappy/SnappyDecompressionCodecTests.java b/x-pack/plugin/esql-datasource-snappy/src/test/java/org/elasticsearch/xpack/esql/datasource/snappy/SnappyDecompressionCodecTests.java
+index 17a3909..bcecd9d 100644
+--- a/x-pack/plugin/esql-datasource-snappy/src/test/java/org/elasticsearch/xpack/esql/datasource/snappy/SnappyDecompressionCodecTests.java
++++ b/x-pack/plugin/esql-datasource-snappy/src/test/java/org/elasticsearch/xpack/esql/datasource/snappy/SnappyDecompressionCodecTests.java
+@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream;
+ import java.io.DataOutputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
++import java.nio.ByteOrder;
+ import java.nio.charset.StandardCharsets;
+ import java.util.Arrays;
+ 
+@@ -236,6 +237,16 @@ public class SnappyDecompressionCodecTests extends ESTestCase {
+ 
+     private static byte[] hadoopFrame(byte[] input) throws IOException {
+         ByteArrayOutputStream baos = new ByteArrayOutputStream();
++        if (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN) {
++            // aircompressor's SnappyHadoopOutputStream cannot initialize on big-endian JVMs; write the same single-chunk framing directly
++            byte[] block = Snappy.compress(input);
++            try (DataOutputStream dos = new DataOutputStream(baos)) {
++                dos.writeInt(input.length);
++                dos.writeInt(block.length);
++                dos.write(block);
++            }
++            return baos.toByteArray();
++        }
+         try (HadoopOutputStream snappyOut = new SnappyHadoopStreams().createOutputStream(baos)) {
+             snappyOut.write(input, 0, input.length);
+             snappyOut.finish();
+diff --git a/x-pack/plugin/esql/compute/src/main/java/org/elasticsearch/compute/data/arrow/AbstractArrowBufBlock.java b/x-pack/plugin/esql/compute/src/main/java/org/elasticsearch/compute/data/arrow/AbstractArrowBufBlock.java
+index ee40720..d14b57a 100644
+--- a/x-pack/plugin/esql/compute/src/main/java/org/elasticsearch/compute/data/arrow/AbstractArrowBufBlock.java
++++ b/x-pack/plugin/esql/compute/src/main/java/org/elasticsearch/compute/data/arrow/AbstractArrowBufBlock.java
+@@ -128,14 +128,14 @@ public abstract class AbstractArrowBufBlock<V extends Vector, B extends Block> e
+             return 0;
+         }
+         int validCount = 0;
+-        int fullLongs = valueCount / 64;
+-        for (int i = 0; i < fullLongs; i++) {
+-            validCount += Long.bitCount(validityBuffer.getLong((long) i * Long.BYTES));
++        int fullBytes = valueCount / Byte.SIZE;
++        for (int i = 0; i < fullBytes; i++) {
++            validCount += Integer.bitCount(validityBuffer.getByte(i) & 0xFF);
+         }
+-        int remaining = valueCount % 64;
++        int remaining = valueCount % Byte.SIZE;
+         if (remaining > 0) {
+-            long lastLong = validityBuffer.getLong((long) fullLongs * Long.BYTES);
+-            validCount += Long.bitCount(lastLong & ((1L << remaining) - 1));
++            int lastByte = validityBuffer.getByte(fullBytes) & ((1 << remaining) - 1);
++            validCount += Integer.bitCount(lastByte);
+         }
+         return valueCount - validCount;
+     }
+diff --git a/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/formatter/arrow/BlockArrowFormatter.java b/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/formatter/arrow/BlockArrowFormatter.java
+index e4d3595..99e8c0a 100644
+--- a/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/formatter/arrow/BlockArrowFormatter.java
++++ b/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/formatter/arrow/BlockArrowFormatter.java
+@@ -25,6 +25,7 @@ import org.elasticsearch.core.Releasable;
+ import org.elasticsearch.xpack.esql.core.type.DataType;
+ 
+ import java.io.IOException;
++import java.nio.ByteOrder;
+ import java.util.BitSet;
+ import java.util.List;
+ import java.util.Map;
+@@ -34,6 +35,8 @@ public abstract class BlockArrowFormatter {
+ 
+     public static final String ESQL_TYPE_METADATA = "elastic:type";
+ 
++    private static final boolean NATIVE_BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
++
+     private final FieldType fieldType;
+ 
+     protected BlockArrowFormatter(DataType esqlType, Types.MinorType minorType) {
+@@ -127,14 +130,14 @@ public abstract class BlockArrowFormatter {
+                 for (int position = 0; position < block.getPositionCount(); position++) {
+                     if (block.isNull(position)) {
+                         if (multivalued == false) {
+-                            out.writeDoubleLE(0);
++                            writeDouble(out, 0);
+                         }
+                         continue;
+                     }
+                     int start = block.getFirstValueIndex(position);
+                     int end = start + block.getValueCount(position);
+                     for (int valueIndex = start; valueIndex < end; valueIndex++) {
+-                        out.writeDoubleLE(block.getDouble(valueIndex));
++                        writeDouble(out, block.getDouble(valueIndex));
+                     }
+                 }
+                 return (long) count * Double.BYTES;
+@@ -171,14 +174,14 @@ public abstract class BlockArrowFormatter {
+                 for (int position = 0; position < block.getPositionCount(); position++) {
+                     if (block.isNull(position)) {
+                         if (multivalued == false) {
+-                            out.writeIntLE(0);
++                            writeInt(out, 0);
+                         }
+                         continue;
+                     }
+                     int start = block.getFirstValueIndex(position);
+                     int end = start + block.getValueCount(position);
+                     for (int valueIndex = start; valueIndex < end; valueIndex++) {
+-                        out.writeIntLE(block.getInt(valueIndex));
++                        writeInt(out, block.getInt(valueIndex));
+                     }
+                 }
+                 return (long) count * Integer.BYTES;
+@@ -218,14 +221,14 @@ public abstract class BlockArrowFormatter {
+                 for (int position = 0; position < block.getPositionCount(); position++) {
+                     if (block.isNull(position)) {
+                         if (multivalued == false) {
+-                            out.writeLongLE(0);
++                            writeLong(out, 0);
+                         }
+                         continue;
+                     }
+                     int start = block.getFirstValueIndex(position);
+                     int end = start + block.getValueCount(position);
+                     for (int valueIndex = start; valueIndex < end; valueIndex++) {
+-                        out.writeLongLE(block.getLong(valueIndex));
++                        writeLong(out, block.getLong(valueIndex));
+                     }
+                 }
+                 return (long) count * Long.BYTES;
+@@ -329,11 +332,11 @@ public abstract class BlockArrowFormatter {
+             // TODO could we "just" get the memory of the array and dump it?
+             BytesRef scratch = new BytesRef();
+             int offset = 0;
+-            out.writeIntLE(offset);
++            writeInt(out, offset);
+             for (int position = 0; position < block.getPositionCount(); position++) {
+                 if (block.isNull(position)) {
+                     if (multivalued == false) {
+-                        out.writeIntLE(offset);
++                        writeInt(out, offset);
+                     }
+                     continue;
+                 }
+@@ -343,7 +346,7 @@ public abstract class BlockArrowFormatter {
+                     // FIXME: add a ByteRefsVector.getLength(position): there are some cases
+                     // where getBytesRef will allocate, which isn't needed here.
+                     offset += getBytesRef(block, valueIndex, scratch).length;
+-                    out.writeIntLE(offset);
++                    writeInt(out, offset);
+                 }
+             }
+             return offsetvectorByteSize(block, multivalued);
+@@ -547,7 +550,7 @@ public abstract class BlockArrowFormatter {
+             bufs.add(dummyArrowBuf(count * Long.BYTES));
+             bufWriters.add(out -> {
+                 for (int position = 0; position < childBlock.getPositionCount(); position++) {
+-                    out.writeLongLE(childBlock.isNull(position) ? 0 : childBlock.getLong(childBlock.getFirstValueIndex(position)));
++                    writeLong(out, childBlock.isNull(position) ? 0 : childBlock.getLong(childBlock.getFirstValueIndex(position)));
+                 }
+                 return (long) count * Long.BYTES;
+             });
+@@ -558,7 +561,7 @@ public abstract class BlockArrowFormatter {
+                 int start = block.getFirstValueIndex(position);
+                 int end = start + block.getValueCount(position);
+                 for (int valueIndex = start; valueIndex < end; valueIndex++) {
+-                    out.writeLongLE(block.getLong(valueIndex));
++                    writeLong(out, block.getLong(valueIndex));
+                 }
+             }
+         }
+@@ -582,6 +585,31 @@ public abstract class BlockArrowFormatter {
+         }
+     }
+ 
++    // Arrow's Java memory access reads buffers in native byte order, so write in native order on big-endian platforms (s390x).
++    private static void writeDouble(RecyclerBytesStreamOutput out, double value) throws IOException {
++        if (NATIVE_BIG_ENDIAN) {
++            out.writeDouble(value);
++        } else {
++            out.writeDoubleLE(value);
++        }
++    }
++
++    private static void writeInt(RecyclerBytesStreamOutput out, int value) throws IOException {
++        if (NATIVE_BIG_ENDIAN) {
++            out.writeInt(value);
++        } else {
++            out.writeIntLE(value);
++        }
++    }
++
++    private static void writeLong(RecyclerBytesStreamOutput out, long value) throws IOException {
++        if (NATIVE_BIG_ENDIAN) {
++            out.writeLong(value);
++        } else {
++            out.writeLongLE(value);
++        }
++    }
++
+     // Create a dummy ArrowBuf used for size accounting purposes.
+     private static ArrowBuf dummyArrowBuf(long size) {
+         return new ArrowBuf(null, null, 0, 0).writerIndex(size);
+@@ -678,10 +706,10 @@ public abstract class BlockArrowFormatter {
+         bufs.add(dummyArrowBuf(bufferLen));
+         bufWriters.add(out -> {
+             int offset = 0;
+-            out.writeIntLE(offset);
++            writeInt(out, offset);
+             for (int position = 0; position < block.getPositionCount(); position++) {
+                 offset += block.getValueCount(position);
+-                out.writeIntLE(offset);
++                writeInt(out, offset);
+             }
+ 
+             return bufferLen;
+diff --git a/x-pack/test/idp-fixture/src/main/resources/openldap/Dockerfile b/x-pack/test/idp-fixture/src/main/resources/openldap/Dockerfile
+index 2cc001a..f17e6b4 100644
+--- a/x-pack/test/idp-fixture/src/main/resources/openldap/Dockerfile
++++ b/x-pack/test/idp-fixture/src/main/resources/openldap/Dockerfile
+@@ -8,7 +8,7 @@ ENV LDAP_TLS_CRT_FILENAME=ldap_server.pem
+ ENV LDAP_TLS_CA_CRT_FILENAME=ca_server.pem
+ ENV LDAP_TLS_KEY_FILENAME=ldap_server.key
+ ENV LDAP_TLS_VERIFY_CLIENT=never
+-ENV LDAP_TLS_CIPHER_SUITE=NORMAL
++ENV LDAP_TLS_CIPHER_SUITE=DEFAULT
+ ENV LDAP_LOG_LEVEL=0
+ 
+ COPY ./ldif/users.ldif /container/service/slapd/assets/config/bootstrap/ldif/custom/20-bootstrap-users.ldif
+
